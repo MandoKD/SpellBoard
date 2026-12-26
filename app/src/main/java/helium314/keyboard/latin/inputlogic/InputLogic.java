@@ -490,13 +490,9 @@ public final class InputLogic {
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mJustRevertedACommit = false;
         if (mIsSpellingLocked) {
-            if (event.getKeyCode() == KeyCode.DELETE) {
-                clearSpellingChallenge();
-            } else {
-                return new InputTransaction(settingsValues, event,
-                        SystemClock.uptimeMillis(), mSpaceState,
-                        getActualCapsMode(settingsValues, keyboardCapsMode));
-            }
+            return new InputTransaction(settingsValues, event,
+                    SystemClock.uptimeMillis(), mSpaceState,
+                    getActualCapsMode(settingsValues, keyboardCapsMode));
         }
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
