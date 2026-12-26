@@ -76,6 +76,7 @@ import helium314.keyboard.latin.utils.TextPlacement;
 import helium314.keyboard.latin.utils.TimestampKt;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
@@ -130,6 +131,11 @@ public final class InputLogic {
 
     private boolean mJustRevertedACommit = false;
 
+    private boolean mIsSpellingLocked = false;
+    private String mSpellingTargetWord = null;
+    private String mSpellingTypedWord = null;
+    private String mSpellingSeparator = " ";
+
     private long mCursorMoveExpectedUntil = 0L;
 
     /**
@@ -181,6 +187,7 @@ public final class InputLogic {
         mInputLogicHandler.reset();
         mConnection.requestCursorUpdates(true, true);
         setInlineEmojiSearchAction(false);
+        clearSpellingChallenge();
     }
 
     /**
@@ -221,6 +228,7 @@ public final class InputLogic {
         resetComposingState(true);
         mInputLogicHandler.reset();
         mSpaceState = SpaceState.NONE;
+        clearSpellingChallenge();
     }
 
     /**
@@ -283,6 +291,9 @@ public final class InputLogic {
     // interface
     public InputTransaction onPickSuggestionManually(SettingsValues settingsValues, SuggestedWordInfo suggestionInfo,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
+        if (mIsSpellingLocked) {
+            return handleSpellingChallengePick(settingsValues, suggestionInfo, keyboardCapsMode);
+        }
         if (isInlineEmojiSearchAction()) {
             deleteTextReplacedByEmoji();
         }
@@ -478,6 +489,15 @@ public final class InputLogic {
     public InputTransaction onCodeInput(SettingsValues settingsValues, @NonNull Event event,
             CapsMode keyboardCapsMode, LatinIME.UIHandler handler) {
         mJustRevertedACommit = false;
+        if (mIsSpellingLocked) {
+            if (event.getKeyCode() == KeyCode.DELETE) {
+                clearSpellingChallenge();
+            } else {
+                return new InputTransaction(settingsValues, event,
+                        SystemClock.uptimeMillis(), mSpaceState,
+                        getActualCapsMode(settingsValues, keyboardCapsMode));
+            }
+        }
 
         if (GestureDataGatheringKt.useBackgroundGathering && mConnection.hasSelection())
             BackgroundGatheringCache.INSTANCE.onEditSelection(mConnection.getSelectedText(0), mConnection.getTextBeforeCursor(40, 0), mConnection.getTextAfterCursor(40, 0));
@@ -1143,6 +1163,21 @@ public final class InputLogic {
         }
         // isComposingWord() may have changed since we stored wasComposing
         if (mWordComposer.isComposingWord()) {
+            if (Constants.CODE_SPACE == codePoint && !isInlineEmojiSearchAction() && !shouldAvoidSendingCode) {
+                if (handler.hasPendingUpdateSuggestions()) {
+                    handler.cancelUpdateSuggestionStrip();
+                    performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
+                }
+                SuggestedWordInfo autoCorrection = mWordComposer.getAutoCorrectionOrNull();
+                String typedWord = mWordComposer.getTypedWord();
+                if (autoCorrection != null && !typedWord.equals(autoCorrection.getWord())) {
+                    commitTyped(settingsValues, " ");
+                    mConnection.commitCodePoint(codePoint);
+                    startSpellingChallenge(typedWord, autoCorrection.getWord(), " ");
+                    inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+                    return;
+                }
+            }
             if (settingsValues.mAutoCorrectEnabled && ! isInlineEmojiSearchAction()) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR
                         : StringUtils.newSingleCodePointString(codePoint);
@@ -1703,6 +1738,9 @@ public final class InputLogic {
     }
 
     public void performUpdateSuggestionStripSync(SettingsValues settingsValues, InputStyle inputStyle) {
+        if (mIsSpellingLocked) {
+            return;
+        }
         long startTimeMillis = 0;
         if (DebugFlags.DEBUG_ENABLED) {
             startTimeMillis = SystemClock.elapsedRealtime();
@@ -2775,5 +2813,81 @@ public final class InputLogic {
             mEmojiDictionaryFacilitator.closeDictionaries();
             mEmojiDictionaryFacilitator = null;
         }
+    }
+
+    private void clearSpellingChallenge() {
+        mIsSpellingLocked = false;
+        mSpellingTargetWord = null;
+        mSpellingTypedWord = null;
+    }
+
+    private void startSpellingChallenge(String typedWord, String correctWord, String separator) {
+        mIsSpellingLocked = true;
+        mSpellingTypedWord = typedWord;
+        mSpellingTargetWord = correctWord;
+        mSpellingSeparator = separator;
+
+        String distractor = makeDistractor(correctWord, typedWord);
+        ArrayList<String> options = new ArrayList<>();
+        options.add(correctWord);
+        options.add(typedWord);
+        if (!distractor.equals(correctWord) && !distractor.equals(typedWord)) {
+            options.add(distractor);
+        }
+        Collections.shuffle(options);
+
+        ArrayList<SuggestedWordInfo> infos = new ArrayList<>();
+        for (int i = 0; i < options.size(); i++) {
+            infos.add(new SuggestedWordInfo(
+                    options.get(i), "", SuggestedWords.MAX_SUGGESTIONS - i,
+                    SuggestedWordInfo.KIND_CORRECTION, Dictionary.DICTIONARY_USER_TYPED,
+                    SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE, null));
+        }
+
+        SuggestedWordInfo typedInfo = infos.get(0);
+        SuggestedWords challengeWords = new SuggestedWords(
+                infos, null, typedInfo, false, false, false,
+                InputStyle.TYPING, SuggestedWords.NOT_A_SEQUENCE_NUMBER);
+        mSuggestedWords = challengeWords;
+        mSuggestionStripViewAccessor.setSuggestions(challengeWords);
+        mSuggestionStripViewAccessor.showSuggestionStrip();
+    }
+
+    private String makeDistractor(String correctWord, String typedWord) {
+        // First try another real dictionary candidate if available
+        for (int i = 0; i < mSuggestedWords.size(); i++) {
+            String candidate = mSuggestedWords.getWord(i);
+            if (!candidate.equalsIgnoreCase(correctWord) && !candidate.equalsIgnoreCase(typedWord)) {
+                return candidate;
+            }
+        }
+        // Fallback: drop a middle character to create a plausible misspelling
+        if (correctWord.length() > 3) {
+            int mid = correctWord.length() / 2;
+            return correctWord.substring(0, mid) + correctWord.substring(mid + 1);
+        }
+        return correctWord + "e";
+    }
+
+    private InputTransaction handleSpellingChallengePick(SettingsValues settingsValues,
+            SuggestedWordInfo suggestionInfo, CapsMode keyboardCapsMode) {
+        Event event = Event.createSuggestionPickedEvent(suggestionInfo);
+        InputTransaction inputTransaction = new InputTransaction(settingsValues, event,
+                SystemClock.uptimeMillis(), mSpaceState, keyboardCapsMode);
+
+        if (suggestionInfo.getWord().equals(mSpellingTargetWord)) {
+            // Correct choice: replace the misspelled word + space and unlock
+            mConnection.beginBatchEdit();
+            mConnection.deleteTextBeforeCursor(mSpellingTypedWord.length() + mSpellingSeparator.length());
+            mConnection.commitText(mSpellingTargetWord + mSpellingSeparator, 1);
+            mConnection.endBatchEdit();
+
+            clearSpellingChallenge();
+            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+            inputTransaction.setDidAffectContents();
+            inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+        }
+        // Wrong choice: stay locked so the user must pick again
+        return inputTransaction;
     }
 }
