@@ -1786,13 +1786,16 @@ public final class InputLogic {
         final SuggestedWords suggestedWords = holder.get(null,
                 Constants.GET_SUGGESTED_WORDS_TIMEOUT);
         if (suggestedWords != null) {
-            // Prefer clipboard suggestions (if available and setting is enabled) over beginning of sentence predictions.
-            if (!(suggestedWords.getInputStyle() == InputStyle.BEGINNING_OF_SENTENCE_PREDICTION
-                    && mLatinIME.tryShowClipboardSuggestion())) {
+            // Keep suggestions and auto-correction updated in the background for the spelling challenge,
+            // but keep the strip blank while typing (except for inline emoji search).
+            setSuggestedWords(suggestedWords);
+            if (isInlineEmojiSearchAction()) {
                 mSuggestionStripViewAccessor.setSuggestions(suggestedWords);
-            }
-            if (!suggestedWords.isEmpty() && settingsValues.mSuggestionsEnabled && isInlineEmojiSearchAction()) {
-                mSuggestionStripViewAccessor.showSuggestionStrip();
+                if (!suggestedWords.isEmpty() && settingsValues.mSuggestionsEnabled) {
+                    mSuggestionStripViewAccessor.showSuggestionStrip();
+                }
+            } else {
+                mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
             }
         }
         if (DebugFlags.DEBUG_ENABLED) {
@@ -1911,7 +1914,12 @@ public final class InputLogic {
 
     private void doShowSuggestionsAndClearAutoCorrectionIndicator(final SuggestedWords suggestedWords) {
         mIsAutoCorrectionIndicatorOn = false;
-        mLatinIME.mHandler.setSuggestions(suggestedWords);
+        setSuggestedWords(suggestedWords);
+        if (isInlineEmojiSearchAction()) {
+            mLatinIME.mHandler.setSuggestions(suggestedWords);
+        } else {
+            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+        }
     }
 
     /**
@@ -2831,12 +2839,17 @@ public final class InputLogic {
         ArrayList<String> options = new ArrayList<>();
         options.add(correctWord);
         options.add(typedWord);
-        if (!distractor.equals(correctWord) && !distractor.equals(typedWord)) {
-            options.add(distractor);
-        }
+        options.add(distractor);
         Collections.shuffle(options);
 
+        // Index 0 is reserved by HeliBoard for KIND_TYPED; actual visible chips start at index 1
+        SuggestedWordInfo typedInfo = new SuggestedWordInfo(
+                "", "", SuggestedWords.MAX_SUGGESTIONS + 1,
+                SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED,
+                SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE, null);
+
         ArrayList<SuggestedWordInfo> infos = new ArrayList<>();
+        infos.add(typedInfo);
         for (int i = 0; i < options.size(); i++) {
             infos.add(new SuggestedWordInfo(
                     options.get(i), "", SuggestedWords.MAX_SUGGESTIONS - i,
@@ -2844,7 +2857,6 @@ public final class InputLogic {
                     SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE, null));
         }
 
-        SuggestedWordInfo typedInfo = infos.get(0);
         SuggestedWords challengeWords = new SuggestedWords(
                 infos, null, typedInfo, false, false, false,
                 InputStyle.TYPING, SuggestedWords.NOT_A_SEQUENCE_NUMBER);
@@ -2854,17 +2866,28 @@ public final class InputLogic {
     }
 
     private String makeDistractor(String correctWord, String typedWord) {
-        // First try another real dictionary candidate if available
+        // 1. Try another real dictionary candidate if available
         for (int i = 0; i < mSuggestedWords.size(); i++) {
             String candidate = mSuggestedWords.getWord(i);
             if (!candidate.equalsIgnoreCase(correctWord) && !candidate.equalsIgnoreCase(typedWord)) {
                 return candidate;
             }
         }
-        // Fallback: drop a middle character to create a plausible misspelling
+        // 2. Fallback: drop a middle character
         if (correctWord.length() > 3) {
             int mid = correctWord.length() / 2;
-            return correctWord.substring(0, mid) + correctWord.substring(mid + 1);
+            String dropped = correctWord.substring(0, mid) + correctWord.substring(mid + 1);
+            if (!dropped.equalsIgnoreCase(typedWord) && !dropped.equalsIgnoreCase(correctWord)) {
+                return dropped;
+            }
+        }
+        // 3. Second fallback: duplicate the middle character
+        if (correctWord.length() > 2) {
+            int mid = correctWord.length() / 2;
+            String doubled = correctWord.substring(0, mid) + correctWord.charAt(mid) + correctWord.substring(mid);
+            if (!doubled.equalsIgnoreCase(typedWord) && !doubled.equalsIgnoreCase(correctWord)) {
+                return doubled;
+            }
         }
         return correctWord + "e";
     }
