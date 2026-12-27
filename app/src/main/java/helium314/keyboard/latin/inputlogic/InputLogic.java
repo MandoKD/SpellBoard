@@ -1922,7 +1922,7 @@ public final class InputLogic {
         if (isInlineEmojiSearchAction()) {
             mLatinIME.mHandler.setSuggestions(suggestedWords);
         } else {
-            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+            mLatinIME.mHandler.setSuggestions(SuggestedWords.getEmptyInstance());
         }
     }
 
