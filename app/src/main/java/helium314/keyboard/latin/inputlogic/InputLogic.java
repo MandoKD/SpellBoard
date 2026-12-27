@@ -78,9 +78,11 @@ import helium314.keyboard.latin.utils.TimestampKt;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 
@@ -1213,7 +1215,7 @@ public final class InputLogic {
                     final String separator = StringUtils.newSingleCodePointString(codePoint);
                     commitTyped(settingsValues, separator);
                     mConnection.commitCodePoint(codePoint);
-                    startSpellingChallenge(typedWord, correction, separator);
+                    startSpellingChallenge(typedWord, correction, separator, settingsValues);
                     inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
                     return;
                 }
@@ -2935,8 +2937,9 @@ public final class InputLogic {
         String correction = findSpellingCorrection(editedWord, suggestedWords);
         if (correction != null) {
             mSuggestedWords = suggestedWords;
-            startSpellingChallengeAtRange(editedWord, correction, wordStart, wordEnd);
-            return true;
+            if (startSpellingChallengeAtRange(editedWord, correction, wordStart, wordEnd, settingsValues)) {
+                return true;
+            }
         }
         return false;
     }
@@ -3431,52 +3434,76 @@ public final class InputLogic {
         return score;
     }
 
+    private static boolean isSinglePlainWord(@Nullable final String word) {
+        return !TextUtils.isEmpty(word) && isPlainLetters(word);
+    }
+
     @Nullable
     private String findSpellingCorrection(final String typedWord, final SuggestedWords suggestedWords) {
-        if (TextUtils.isEmpty(typedWord) || suggestedWords == null || suggestedWords.isEmpty()) {
+        if (!isSinglePlainWord(typedWord) || suggestedWords == null || suggestedWords.isEmpty()) {
             return null;
         }
         if (suggestedWords.size() <= SuggestedWords.INDEX_OF_AUTO_CORRECTION) {
             return null;
         }
-        if (suggestedWords.getWillAutoCorrect() || !suggestedWords.getTypedWordValid()) {
-            String bestCandidate = null;
-            int bestScore = Integer.MIN_VALUE;
-            final int maxCheck = Math.min(suggestedWords.size(), 6);
-            final String typedLower = typedWord.toLowerCase(Locale.ROOT);
-            for (int i = SuggestedWords.INDEX_OF_AUTO_CORRECTION; i < maxCheck; i++) {
-                String candidate = suggestedWords.getWord(i);
-                if (TextUtils.isEmpty(candidate) || typedWord.equalsIgnoreCase(candidate)) {
-                    continue;
-                }
-                int dist = levenshteinDistance(typedLower, candidate.toLowerCase(Locale.ROOT));
-                if (dist > Math.max(3, typedWord.length() / 2 + 1)) {
-                    continue;
-                }
-                int score = scoreSpellingCandidate(typedWord, candidate, i);
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestCandidate = candidate;
-                }
+        final String typedLower = typedWord.toLowerCase(Locale.ROOT);
+        // Never start a challenge if the typed word itself is already valid
+        if (suggestedWords.getTypedWordValid() || COMMON_ENGLISH_WEIGHTS.containsKey(typedLower)) {
+            return null;
+        }
+
+        String bestCandidate = null;
+        int bestScore = Integer.MIN_VALUE;
+        final int maxCheck = Math.min(suggestedWords.size(), 6);
+        for (int i = SuggestedWords.INDEX_OF_AUTO_CORRECTION; i < maxCheck; i++) {
+            final String candidate = suggestedWords.getWord(i);
+            if (!isSinglePlainWord(candidate) || typedWord.equalsIgnoreCase(candidate)) {
+                continue;
             }
-            if (bestCandidate != null) {
-                return bestCandidate;
+            final int dist = levenshteinDistance(typedLower, candidate.toLowerCase(Locale.ROOT));
+            if (dist > Math.max(3, typedWord.length() / 2 + 1)) {
+                continue;
             }
-            String fallback = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
-            if (!TextUtils.isEmpty(fallback) && !typedWord.equalsIgnoreCase(fallback)) {
-                return fallback;
+            final int score = scoreSpellingCandidate(typedWord, candidate, i);
+            if (score > bestScore) {
+                bestScore = score;
+                bestCandidate = candidate;
             }
+        }
+        if (bestCandidate != null) {
+            return bestCandidate;
+        }
+        final String fallback = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
+        if (isSinglePlainWord(fallback) && !typedWord.equalsIgnoreCase(fallback)) {
+            return fallback;
         }
         return null;
     }
 
-    private void startSpellingChallengeAtRange(String typedWord, String correctWord, int wordStart, int wordEnd) {
-        startSpellingChallenge(typedWord, correctWord, "");
+    private boolean startSpellingChallengeAtRange(String typedWord, String correctWord,
+            int wordStart, int wordEnd, SettingsValues settingsValues) {
+        if (!startSpellingChallenge(typedWord, correctWord, "", settingsValues)) {
+            return false;
+        }
         mSpellingWordStart = wordStart;
         mSpellingWordEnd = wordEnd;
+        return true;
     }
 
-    private void startSpellingChallenge(String typedWord, String correctWord, String separator) {
+    private boolean startSpellingChallenge(String typedWord, String correctWord,
+            String separator, SettingsValues settingsValues) {
+        if (!isSinglePlainWord(typedWord) || !isSinglePlainWord(correctWord)
+                || typedWord.equalsIgnoreCase(correctWord)) {
+            return false;
+        }
+
+        final String distractor = makeDistractor(correctWord, typedWord, settingsValues);
+        if (!isSinglePlainWord(distractor)
+                || distractor.equalsIgnoreCase(correctWord)
+                || distractor.equalsIgnoreCase(typedWord)) {
+            return false;
+        }
+
         mIsSpellingLocked = true;
         mSpellingTypedWord = typedWord;
         mSpellingTargetWord = correctWord;
@@ -3490,7 +3517,6 @@ public final class InputLogic {
             mSpellingWordEnd = -1;
         }
 
-        String distractor = makeDistractor(correctWord, typedWord);
         ArrayList<String> options = new ArrayList<>();
         options.add(correctWord);
         options.add(typedWord);
@@ -3518,66 +3544,214 @@ public final class InputLogic {
         mSuggestedWords = challengeWords;
         mSuggestionStripViewAccessor.setSuggestions(challengeWords);
         mSuggestionStripViewAccessor.showSuggestionStrip();
+        return true;
     }
 
-    private String makeDistractor(String correctWord, String typedWord) {
-        // 1. Prefer another common, plausible dictionary candidate close to the correct word
-        String bestDictCandidate = null;
-        int bestScore = 15; // Require a minimum plausibility score to avoid obscure words
-        final String correctLower = correctWord.toLowerCase(Locale.ROOT);
-        for (int i = 1; i < Math.min(mSuggestedWords.size(), 6); i++) {
-            String candidate = mSuggestedWords.getWord(i);
-            if (TextUtils.isEmpty(candidate)
-                    || candidate.equalsIgnoreCase(correctWord)
-                    || candidate.equalsIgnoreCase(typedWord)
-                    || !isPlainLetters(candidate)) {
-                continue;
+    private String makeDistractor(final String correctWord, final String typedWord,
+            final SettingsValues settingsValues) {
+        final List<String> candidates = generateDistractorCandidates(correctWord, typedWord);
+        final String guaranteedFallback = makeGuaranteedInvalidFallback(correctWord, typedWord);
+        final SuggestedWords baseSuggestions = mSuggestedWords;
+
+        // Fast pre-filter before querying mSuggest
+        final List<String> unchecked = new ArrayList<>();
+        final int maxChecks = Math.min(candidates.size(), 11);
+        for (int i = 0; i < candidates.size() && unchecked.size() < maxChecks; i++) {
+            final String candidate = candidates.get(i);
+            final String lower = candidate.toLowerCase(Locale.ROOT);
+            if (!COMMON_ENGLISH_WEIGHTS.containsKey(lower) && !isInSuggestedWords(lower, baseSuggestions)) {
+                unchecked.add(candidate);
             }
-            int dist = levenshteinDistance(correctLower, candidate.toLowerCase(Locale.ROOT));
-            if (dist <= 2) {
-                int score = scoreSpellingCandidate(correctWord, candidate, i);
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestDictCandidate = candidate;
+        }
+        unchecked.add(guaranteedFallback);
+
+        // Single background check using the active dictionary via mSuggest
+        final AsyncResultHolder<String> holder = new AsyncResultHolder<>("SpellingDistractor");
+        mInputLogicHandler.getSuggestedWords(() -> {
+            final Keyboard keyboard = KeyboardSwitcher.getInstance().getKeyboard();
+            for (final String candidate : unchecked) {
+                if (!isWordInDictionary(candidate, settingsValues, keyboard)) {
+                    holder.set(candidate);
+                    return;
                 }
             }
+            holder.set(guaranteedFallback);
+        });
+
+        final String picked = holder.get(null, Constants.GET_SUGGESTED_WORDS_TIMEOUT);
+        return !TextUtils.isEmpty(picked) ? picked : guaranteedFallback;
+    }
+
+    private boolean isWordInDictionary(final String candidate,
+            final SettingsValues settingsValues, @Nullable final Keyboard keyboard) {
+        final String lower = candidate.toLowerCase(Locale.ROOT);
+        if (COMMON_ENGLISH_WEIGHTS.containsKey(lower)) {
+            return true;
         }
-        if (bestDictCandidate != null) {
-            return bestDictCandidate;
+        if (keyboard == null) {
+            return false;
         }
-        // 2. Realistic human-like misspelling: swap ie/ei if present
-        String lower = correctWord.toLowerCase(Locale.ROOT);
-        int ieIdx = lower.indexOf("ie");
-        if (ieIdx >= 0) {
-            String swapped = correctWord.substring(0, ieIdx) + "ei" + correctWord.substring(ieIdx + 2);
-            if (!swapped.equalsIgnoreCase(typedWord) && !swapped.equalsIgnoreCase(correctWord)) {
-                return swapped;
+        final WordComposer tempComposer = new WordComposer();
+        final int[] codePoints = StringUtils.toCodePointArray(lower);
+        tempComposer.setComposingWord(codePoints, getCoordinatesForCurrentKeyboard(codePoints));
+        try {
+            final SuggestedWords sw = mSuggest.getSuggestedWords(
+                    tempComposer,
+                    null,
+                    NgramContext.BEGINNING_OF_SENTENCE,
+                    keyboard,
+                    settingsValues.mSettingsValuesForSuggestion,
+                    true /* autoCorrectEnabled */,
+                    InputStyle.TYPING,
+                    SuggestedWords.NOT_A_SEQUENCE_NUMBER);
+            if (sw == null) {
+                return true;
+            }
+            return sw.getTypedWordValid() || isInSuggestedWords(lower, sw);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private static boolean isInSuggestedWords(final String lower,
+            @Nullable final SuggestedWords suggestedWords) {
+        if (suggestedWords == null || suggestedWords.isEmpty()) {
+            return false;
+        }
+        // Start at index 1 to skip KIND_TYPED
+        for (int i = 1; i < suggestedWords.size(); i++) {
+            final String word = suggestedWords.getWord(i);
+            if (!TextUtils.isEmpty(word) && lower.equals(word.toLowerCase(Locale.ROOT))) {
+                return true;
             }
         }
-        int eiIdx = lower.indexOf("ei");
-        if (eiIdx >= 0) {
-            String swapped = correctWord.substring(0, eiIdx) + "ie" + correctWord.substring(eiIdx + 2);
-            if (!swapped.equalsIgnoreCase(typedWord) && !swapped.equalsIgnoreCase(correctWord)) {
-                return swapped;
+        return false;
+    }
+
+    private static List<String> generateDistractorCandidates(final String correctWord, final String typedWord) {
+        final List<String> candidates = new ArrayList<>();
+        final Set<String> seenLower = new HashSet<>();
+        final String lower = correctWord.toLowerCase(Locale.ROOT);
+        final int len = correctWord.length();
+
+        // 1. Common spelling-pattern swaps (intentionally avoids valid US/UK variants like ise/ize)
+        final String[][] patterns = {
+            {"ie", "ei"}, {"ei", "ie"},
+            {"ance", "ence"}, {"ence", "ance"},
+            {"ant", "ent"}, {"ent", "ant"},
+            {"able", "ible"}, {"ible", "able"},
+            {"tion", "sion"}, {"sion", "tion"},
+            {"ary", "ery"}, {"ery", "ary"}
+        };
+        for (final String[] pair : patterns) {
+            final int idx = lower.indexOf(pair[0]);
+            if (idx >= 0) {
+                final StringBuilder rep = new StringBuilder();
+                for (int k = 0; k < pair[1].length(); k++) {
+                    rep.append(matchCase(correctWord.charAt(idx + k), pair[1].charAt(k)));
+                }
+                final String mutated = correctWord.substring(0, idx)
+                        + rep
+                        + correctWord.substring(idx + pair[0].length());
+                addDistractorCandidate(candidates, seenLower, mutated, correctWord, typedWord);
             }
         }
-        // 3. Fallback: drop a middle character
-        if (correctWord.length() > 3) {
-            int mid = correctWord.length() / 2;
-            String dropped = correctWord.substring(0, mid) + correctWord.substring(mid + 1);
-            if (!dropped.equalsIgnoreCase(typedWord) && !dropped.equalsIgnoreCase(correctWord)) {
-                return dropped;
+
+        // 2. Vowel swaps (e.g., "separate" -> "separete" when "seperate" is already typedWord)
+        final int vowelStart = len > 3 ? 1 : 0;
+        for (int i = vowelStart; i < len; i++) {
+            final char c = lower.charAt(i);
+            final char[] replacements;
+            if (c == 'a') {
+                replacements = new char[]{'e', 'o'};
+            } else if (c == 'e') {
+                replacements = new char[]{'a', 'i'};
+            } else if (c == 'i') {
+                replacements = new char[]{'e', 'a'};
+            } else if (c == 'o') {
+                replacements = new char[]{'u', 'a'};
+            } else if (c == 'u') {
+                replacements = new char[]{'o', 'e'};
+            } else {
+                continue;
+            }
+            for (final char rep : replacements) {
+                final String mutated = correctWord.substring(0, i)
+                        + matchCase(correctWord.charAt(i), rep)
+                        + correctWord.substring(i + 1);
+                addDistractorCandidate(candidates, seenLower, mutated, correctWord, typedWord);
             }
         }
-        // 4. Second fallback: duplicate the middle character
-        if (correctWord.length() > 2) {
-            int mid = correctWord.length() / 2;
-            String doubled = correctWord.substring(0, mid) + correctWord.charAt(mid) + correctWord.substring(mid);
-            if (!doubled.equalsIgnoreCase(typedWord) && !doubled.equalsIgnoreCase(correctWord)) {
-                return doubled;
+
+        // 3. Simplify double letters (e.g., "necessary" -> "necesary")
+        for (int i = 0; i < len - 1; i++) {
+            if (lower.charAt(i) == lower.charAt(i + 1)) {
+                final String single = correctWord.substring(0, i) + correctWord.substring(i + 1);
+                addDistractorCandidate(candidates, seenLower, single, correctWord, typedWord);
             }
         }
-        return correctWord + "e";
+
+        // 4. Double an internal consonant (e.g., "separate" -> "sepparate")
+        final int dupStart = len > 2 ? 1 : 0;
+        for (int i = dupStart; i < len - 1; i++) {
+            if ("aeiou".indexOf(lower.charAt(i)) < 0) {
+                final String doubled = correctWord.substring(0, i + 1)
+                        + correctWord.charAt(i)
+                        + correctWord.substring(i + 1);
+                addDistractorCandidate(candidates, seenLower, doubled, correctWord, typedWord);
+            }
+        }
+
+        // 5. Transpose adjacent middle letters
+        for (int i = 1; i < len - 2; i++) {
+            if (lower.charAt(i) != lower.charAt(i + 1)) {
+                final String transposed = correctWord.substring(0, i)
+                        + correctWord.charAt(i + 1)
+                        + correctWord.charAt(i)
+                        + correctWord.substring(i + 2);
+                addDistractorCandidate(candidates, seenLower, transposed, correctWord, typedWord);
+            }
+        }
+
+        // 6. Drop a middle character (only accepted if not a real word)
+        if (len > 3) {
+            final int mid = len / 2;
+            final String dropped = correctWord.substring(0, mid) + correctWord.substring(mid + 1);
+            addDistractorCandidate(candidates, seenLower, dropped, correctWord, typedWord);
+        }
+
+        return candidates;
+    }
+
+    private static String makeGuaranteedInvalidFallback(final String correctWord, final String typedWord) {
+        final int mid = correctWord.length() / 2;
+        final char ch = correctWord.charAt(mid);
+        String fallback = correctWord.substring(0, mid) + ch + ch + correctWord.substring(mid);
+        if (fallback.equalsIgnoreCase(typedWord)) {
+            fallback = correctWord.substring(0, mid) + ch + ch + ch + correctWord.substring(mid);
+        }
+        return fallback;
+    }
+
+    private static char matchCase(final char original, final char replacement) {
+        return Character.isUpperCase(original)
+                ? Character.toUpperCase(replacement)
+                : Character.toLowerCase(replacement);
+    }
+
+    private static void addDistractorCandidate(final List<String> candidates,
+            final Set<String> seenLower, final String candidate,
+            final String correctWord, final String typedWord) {
+        if (!isSinglePlainWord(candidate)) {
+            return;
+        }
+        if (candidate.equalsIgnoreCase(correctWord) || candidate.equalsIgnoreCase(typedWord)) {
+            return;
+        }
+        final String lower = candidate.toLowerCase(Locale.ROOT);
+        if (seenLower.add(lower)) {
+            candidates.add(candidate);
+        }
     }
 
     private InputTransaction handleSpellingChallengePick(SettingsValues settingsValues,
