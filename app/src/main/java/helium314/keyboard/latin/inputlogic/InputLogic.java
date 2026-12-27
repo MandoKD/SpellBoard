@@ -135,6 +135,8 @@ public final class InputLogic {
     private String mSpellingTargetWord = null;
     private String mSpellingTypedWord = null;
     private String mSpellingSeparator = " ";
+    private int mSpellingWordStart = -1;
+    private int mSpellingWordEnd = -1;
 
     private long mCursorMoveExpectedUntil = 0L;
 
@@ -406,6 +408,12 @@ public final class InputLogic {
             // return whether we expect a user-initiated explicit cursor move (i.e. not as result of other input, but e.g. space swipe)
             // note that arrow keys are not considered, because for them isBelatedExpectedUpdate returns false
             return expectCursorMove;
+        }
+
+        if (mIsSpellingLocked && mSpellingWordStart >= 0
+                && newSelStart >= mSpellingWordStart && newSelEnd <= mSpellingWordEnd) {
+            clearSpellingChallenge();
+            mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         }
 
         // if all text is gone, we treat it like onStartInput
@@ -2823,6 +2831,8 @@ public final class InputLogic {
         mIsSpellingLocked = false;
         mSpellingTargetWord = null;
         mSpellingTypedWord = null;
+        mSpellingWordStart = -1;
+        mSpellingWordEnd = -1;
     }
 
     private void startSpellingChallenge(String typedWord, String correctWord, String separator) {
@@ -2830,6 +2840,14 @@ public final class InputLogic {
         mSpellingTypedWord = typedWord;
         mSpellingTargetWord = correctWord;
         mSpellingSeparator = separator;
+        int cursorPos = mConnection.getExpectedSelectionEnd();
+        if (cursorPos != Constants.NOT_A_CURSOR_POSITION) {
+            mSpellingWordEnd = cursorPos - separator.length();
+            mSpellingWordStart = Math.max(0, mSpellingWordEnd - typedWord.length());
+        } else {
+            mSpellingWordStart = -1;
+            mSpellingWordEnd = -1;
+        }
 
         String distractor = makeDistractor(correctWord, typedWord);
         ArrayList<String> options = new ArrayList<>();
