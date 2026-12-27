@@ -137,6 +137,10 @@ public final class InputLogic {
     private String mSpellingSeparator = " ";
     private int mSpellingWordStart = -1;
     private int mSpellingWordEnd = -1;
+    private boolean mIsEditingMisspelledWord = false;
+    private String mEditingWordText = null;
+    private int mEditingWordStart = -1;
+    private int mEditingWordEnd = -1;
 
     private long mCursorMoveExpectedUntil = 0L;
 
@@ -190,6 +194,7 @@ public final class InputLogic {
         mConnection.requestCursorUpdates(true, true);
         setInlineEmojiSearchAction(false);
         clearSpellingChallenge();
+        clearEditingMisspelledWord();
     }
 
     /**
@@ -231,6 +236,7 @@ public final class InputLogic {
         mInputLogicHandler.reset();
         mSpaceState = SpaceState.NONE;
         clearSpellingChallenge();
+        clearEditingMisspelledWord();
     }
 
     /**
@@ -412,8 +418,23 @@ public final class InputLogic {
 
         if (mIsSpellingLocked && mSpellingWordStart >= 0
                 && newSelStart >= mSpellingWordStart && newSelEnd <= mSpellingWordEnd) {
+            mIsEditingMisspelledWord = true;
+            mEditingWordText = mSpellingTypedWord;
+            mEditingWordStart = mSpellingWordStart;
+            mEditingWordEnd = mSpellingWordEnd;
             clearSpellingChallenge();
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
+        } else if (mIsEditingMisspelledWord && mEditingWordStart >= 0
+                && (newSelStart < mEditingWordStart || newSelEnd > mEditingWordEnd)) {
+            String editedWord = mEditingWordText;
+            int wordStart = mEditingWordStart;
+            int wordEnd = mEditingWordEnd;
+            clearEditingMisspelledWord();
+            if (!TextUtils.isEmpty(editedWord)
+                    && checkEditedWordAndMaybeRelock(editedWord, wordStart, wordEnd, settingsValues)) {
+                resetEntireInputState(newSelStart, newSelEnd, false /* clearSuggestionStrip */);
+                return true;
+            }
         }
 
         // if all text is gone, we treat it like onStartInput
@@ -547,6 +568,9 @@ public final class InputLogic {
                 && processedEvent.getKeyCode() != KeyCode.SYMBOL)
             mLastComposedWord.deactivate();
         mConnection.endBatchEdit();
+        if (mIsEditingMisspelledWord) {
+            updateEditingMisspelledWordFromCursor(settingsValues);
+        }
         return inputTransaction;
     }
 
@@ -1167,7 +1191,10 @@ public final class InputLogic {
         }
         // isComposingWord() may have changed since we stored wasComposing
         if (mWordComposer.isComposingWord()) {
-            if (Constants.CODE_SPACE == codePoint && !isInlineEmojiSearchAction() && !shouldAvoidSendingCode) {
+            if (!settingsValues.mAutoCorrectEnabled
+                    && isSpellingChallengeTrigger(codePoint)
+                    && !isInlineEmojiSearchAction()
+                    && !shouldAvoidSendingCode) {
                 if (handler.hasPendingUpdateSuggestions()) {
                     handler.cancelUpdateSuggestionStrip();
                     performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
@@ -1175,9 +1202,10 @@ public final class InputLogic {
                 SuggestedWordInfo autoCorrection = mWordComposer.getAutoCorrectionOrNull();
                 String typedWord = mWordComposer.getTypedWord();
                 if (autoCorrection != null && !typedWord.equals(autoCorrection.getWord())) {
-                    commitTyped(settingsValues, " ");
+                    final String separator = StringUtils.newSingleCodePointString(codePoint);
+                    commitTyped(settingsValues, separator);
                     mConnection.commitCodePoint(codePoint);
-                    startSpellingChallenge(typedWord, autoCorrection.getWord(), " ");
+                    startSpellingChallenge(typedWord, autoCorrection.getWord(), separator);
                     inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
                     return;
                 }
@@ -2567,7 +2595,7 @@ public final class InputLogic {
                         mWordComposer.isComposingWord() ? 2 : 1),
                     keyboard,
                     settingsValues.mSettingsValuesForSuggestion,
-                    settingsValues.mAutoCorrectEnabled,
+                    true /* autoCorrectEnabled */,
                     inputStyle, sequenceNumber);
             callback.onGetSuggestedWords(suggestedWords);
         } catch (Exception e) {
@@ -2827,12 +2855,93 @@ public final class InputLogic {
         }
     }
 
+    private static boolean isSpellingChallengeTrigger(final int codePoint) {
+        return codePoint == Constants.CODE_SPACE
+                || codePoint == '.'
+                || codePoint == ','
+                || codePoint == '!'
+                || codePoint == '?'
+                || codePoint == ';'
+                || codePoint == ':';
+    }
+
     private void clearSpellingChallenge() {
         mIsSpellingLocked = false;
         mSpellingTargetWord = null;
         mSpellingTypedWord = null;
         mSpellingWordStart = -1;
         mSpellingWordEnd = -1;
+    }
+
+    private void clearEditingMisspelledWord() {
+        mIsEditingMisspelledWord = false;
+        mEditingWordText = null;
+        mEditingWordStart = -1;
+        mEditingWordEnd = -1;
+    }
+
+    private void updateEditingMisspelledWordFromCursor(SettingsValues settingsValues) {
+        TextAtCursor text = mConnection.getTextAtCursor();
+        if (text == null) return;
+        TextAtCursor.WordAtCursor word = text.getWordAtCursor(settingsValues.mSpacingAndPunctuations);
+        if (word.getWord().length() > 0) {
+            mEditingWordText = word.getWord().toString();
+            int cursor = mConnection.getExpectedSelectionStart();
+            if (cursor != Constants.NOT_A_CURSOR_POSITION) {
+                mEditingWordStart = cursor - word.getNumberOfCharsBeforeCursor();
+                mEditingWordEnd = cursor + word.getNumberOfCharsAfterCursor();
+            }
+        } else {
+            clearEditingMisspelledWord();
+        }
+    }
+
+    private boolean checkEditedWordAndMaybeRelock(String editedWord, int wordStart, int wordEnd,
+            SettingsValues settingsValues) {
+        if (settingsValues.mAutoCorrectEnabled) {
+            return false;
+        }
+        AsyncResultHolder<SuggestedWords> holder = new AsyncResultHolder<>("SpellingCheck");
+        mInputLogicHandler.getSuggestedWords(() -> {
+            Keyboard keyboard = KeyboardSwitcher.getInstance().getKeyboard();
+            if (keyboard == null) {
+                holder.set(SuggestedWords.getEmptyInstance());
+                return;
+            }
+            WordComposer tempComposer = new WordComposer();
+            int[] codePoints = StringUtils.toCodePointArray(editedWord);
+            tempComposer.setComposingWord(codePoints, getCoordinatesForCurrentKeyboard(codePoints));
+            try {
+                SuggestedWords sw = mSuggest.getSuggestedWords(
+                        tempComposer,
+                        null,
+                        NgramContext.BEGINNING_OF_SENTENCE,
+                        keyboard,
+                        settingsValues.mSettingsValuesForSuggestion,
+                        true /* autoCorrectEnabled */,
+                        InputStyle.TYPING,
+                        SuggestedWords.NOT_A_SEQUENCE_NUMBER);
+                holder.set(sw);
+            } catch (Exception e) {
+                holder.set(SuggestedWords.getEmptyInstance());
+            }
+        });
+        SuggestedWords suggestedWords = holder.get(null, Constants.GET_SUGGESTED_WORDS_TIMEOUT);
+        if (suggestedWords != null && !suggestedWords.isEmpty() && suggestedWords.getWillAutoCorrect()) {
+            String correction = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
+            if (!editedWord.equals(correction)) {
+                mSuggestedWords = suggestedWords;
+                startSpellingChallengeAtRange(editedWord, correction, wordStart, wordEnd);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void startSpellingChallengeAtRange(String typedWord, String correctWord, int wordStart, int wordEnd) {
+        startSpellingChallenge(typedWord, correctWord, "");
+        mSpellingWordStart = wordStart;
+        mSpellingWordEnd = wordEnd;
     }
 
     private void startSpellingChallenge(String typedWord, String correctWord, String separator) {
@@ -2913,10 +3022,17 @@ public final class InputLogic {
                 SystemClock.uptimeMillis(), mSpaceState, keyboardCapsMode);
 
         if (suggestionInfo.getWord().equals(mSpellingTargetWord)) {
-            // Correct choice: replace the misspelled word + space and unlock
+            // Correct choice: replace the misspelled word and unlock
             mConnection.beginBatchEdit();
-            mConnection.deleteTextBeforeCursor(mSpellingTypedWord.length() + mSpellingSeparator.length());
-            mConnection.commitText(mSpellingTargetWord + mSpellingSeparator, 1);
+            if (mSpellingWordStart >= 0 && mSpellingWordEnd > mSpellingWordStart) {
+                mConnection.setSelection(mSpellingWordStart, mSpellingWordEnd);
+                mConnection.commitText(mSpellingTargetWord, 1);
+                int afterWord = mSpellingWordStart + mSpellingTargetWord.length() + mSpellingSeparator.length();
+                mConnection.setSelection(afterWord, afterWord);
+            } else {
+                mConnection.deleteTextBeforeCursor(mSpellingTypedWord.length() + mSpellingSeparator.length());
+                mConnection.commitText(mSpellingTargetWord + mSpellingSeparator, 1);
+            }
             mConnection.endBatchEdit();
 
             clearSpellingChallenge();
