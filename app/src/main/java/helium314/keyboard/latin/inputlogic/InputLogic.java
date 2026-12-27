@@ -77,6 +77,8 @@ import helium314.keyboard.latin.utils.TimestampKt;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
@@ -2961,6 +2963,474 @@ public final class InputLogic {
         }
     }
 
+    private static final Map<String, Integer> COMMON_ENGLISH_WEIGHTS = new HashMap<>();
+    static {
+        final String[] tier1 = {
+            "about", "after", "again", "against", "almost", "along", "already", "also", "although", "always",
+            "among", "another", "answer", "around", "asked", "away", "back", "because", "become", "been",
+            "before", "began", "begin", "behind", "being", "below", "between", "both", "bring", "brought",
+            "build", "built", "called", "came", "cannot", "carry", "cause", "center", "certain", "change",
+            "check", "child", "children", "city", "class", "clear", "close", "come", "comes", "coming",
+            "common", "company", "complete", "control", "could", "country", "course", "cover", "create", "daily",
+            "days", "decide", "does", "doing", "done", "door", "down", "during", "each", "early",
+            "earth", "easy", "either", "else", "enough", "even", "ever", "every", "everyone", "everything",
+            "example", "eyes", "face", "fact", "family", "father", "feel", "feeling", "feet", "felt",
+            "find", "first", "five", "follow", "food", "form", "found", "four", "friend", "friends",
+            "from", "front", "full", "game", "gave", "general", "getting", "girl", "give", "given",
+            "going", "good", "government", "great", "group", "grow", "hand", "hands", "happen", "happy",
+            "hard", "have", "having", "head", "health", "hear", "heard", "heart", "help", "here",
+            "high", "himself", "history", "hold", "home", "hope", "hour", "hours", "house", "however",
+            "human", "hundred", "idea", "ideas", "important", "include", "inside", "instead", "into", "issue",
+            "itself", "just", "keep", "kept", "kind", "knew", "know", "known", "land", "large",
+            "last", "late", "later", "learn", "least", "leave", "left", "less", "letter", "level",
+            "life", "light", "like", "likely", "line", "list", "listen", "little", "live", "living",
+            "local", "long", "look", "looking", "love", "made", "main", "make", "making", "many",
+            "market", "matter", "maybe", "mean", "means", "meet", "member", "might", "mind", "minute",
+            "minutes", "miss", "moment", "money", "month", "months", "more", "morning", "most", "mother",
+            "move", "much", "music", "must", "myself", "name", "nation", "national", "near", "need",
+            "needs", "never", "news", "next", "night", "nothing", "notice", "number", "often", "once",
+            "only", "open", "order", "other", "others", "outside", "over", "paper", "parent", "part",
+            "parts", "party", "pass", "past", "people", "perhaps", "person", "phone", "photo", "place",
+            "plan", "play", "please", "point", "policy", "possible", "power", "present", "pretty", "price",
+            "probably", "problem", "problems", "process", "product", "program", "project", "provide", "public", "question",
+            "quick", "quickly", "quite", "rather", "reach", "read", "reading", "ready", "real", "really",
+            "reason", "receive", "recent", "record", "remember", "report", "result", "return", "right", "room",
+            "round", "rule", "running", "said", "same", "school", "second", "seem", "seems", "seen",
+            "self", "send", "sense", "sent", "series", "service", "several", "shall", "share", "short",
+            "should", "show", "shown", "side", "simple", "since", "single", "sister", "small", "social",
+            "some", "someone", "something", "sometimes", "soon", "sorry", "sound", "space", "speak", "special",
+            "spend", "spent", "stand", "start", "state", "stay", "step", "still", "stop", "store",
+            "story", "street", "strong", "student", "study", "stuff", "style", "such", "support", "sure",
+            "system", "table", "take", "taken", "taking", "talk", "talking", "team", "tell", "telling",
+            "term", "test", "than", "thank", "thanks", "that", "their", "them", "themselves", "then",
+            "there", "these", "they", "thing", "things", "think", "thinking", "third", "this", "those",
+            "though", "thought", "thousand", "three", "through", "time", "times", "today", "together", "told",
+            "tomorrow", "tonight", "took", "total", "touch", "toward", "town", "track", "trade", "train",
+            "travel", "treat", "tree", "tried", "trip", "trouble", "true", "trust", "truth", "trying",
+            "turn", "turned", "twelve", "twenty", "twice", "type", "under", "understand", "unit", "until",
+            "upon", "used", "using", "usual", "usually", "value", "very", "video", "view", "visit",
+            "voice", "wait", "waiting", "walk", "walking", "want", "wanted", "wants", "warm", "watch",
+            "water", "ways", "week", "weeks", "weight", "welcome", "well", "went", "were", "west",
+            "what", "whatever", "when", "where", "whether", "which", "while", "white", "whole", "whom",
+            "whose", "wide", "wife", "will", "wind", "window", "wish", "with", "within", "without",
+            "woman", "women", "wonder", "word", "words", "work", "worked", "working", "works", "world",
+            "worry", "worse", "worst", "worth", "would", "write", "writing", "written", "wrong", "wrote",
+            "year", "years", "yellow", "yesterday", "young", "your", "yourself"
+        };
+        for (String w : tier1) {
+            COMMON_ENGLISH_WEIGHTS.put(w, 45);
+        }
+        final String[] tier2 = {
+            "accept", "access", "accident", "account", "achieve", "achieved", "across", "action", "active", "actual",
+            "actually", "address", "admit", "advice", "advise", "affect", "afford", "afraid", "agency", "agree",
+            "ahead", "allow", "amateur", "amazing", "amount", "analysis", "ancient", "animal", "announce", "annual",
+            "anybody", "anymore", "anyone", "anything", "anyway", "anywhere", "apart", "apartment", "apparent", "appear",
+            "apple", "apply", "approach", "appropriate", "approve", "area", "argue", "argument", "arrange", "arrive",
+            "article", "artist", "asleep", "aspect", "assume", "attach", "attack", "attempt", "attend", "attention",
+            "attitude", "attract", "audience", "author", "available", "average", "avoid", "awake", "award", "aware",
+            "awful", "balance", "basic", "basically", "basis", "battery", "beach", "beautiful", "beauty", "bedroom",
+            "behavior", "belief", "believe", "believed", "belong", "benefit", "beside", "besides", "better", "beyond",
+            "billion", "birthday", "blank", "blood", "board", "border", "borrow", "bother", "bottle", "bottom",
+            "branch", "brave", "bread", "break", "breakfast", "breath", "breathe", "bridge", "brief", "bright",
+            "brilliant", "broad", "broken", "brother", "brown", "budget", "building", "bunch", "burden", "business",
+            "butter", "button", "buyer", "cabinet", "calendar", "camera", "campaign", "campus", "cancel", "cancer",
+            "candidate", "capable", "capacity", "capital", "captain", "capture", "carbon", "career", "careful", "carefully",
+            "carpet", "category", "ceiling", "celebrate", "central", "century", "ceremony", "certainly", "chain", "chair",
+            "challenge", "chamber", "champion", "chance", "channel", "chapter", "character", "charge", "charity", "chart",
+            "cheap", "cheese", "chemical", "chest", "chicken", "chief", "choice", "choose", "chosen", "church",
+            "circle", "citizen", "civil", "claim", "classic", "clean", "clearly", "client", "climate", "climb",
+            "clinical", "clock", "closely", "closer", "clothes", "clothing", "cloud", "coach", "coast", "coffee",
+            "collect", "collection", "college", "color", "colour", "column", "combine", "comfort", "comfortable", "command",
+            "comment", "commercial", "commission", "commit", "committee", "communicate", "community", "compare", "compete", "competition",
+            "complain", "complaint", "completely", "complex", "component", "computer", "concentrate", "concept", "concern", "concert",
+            "conclude", "conclusion", "condition", "conduct", "conference", "confidence", "confident", "confirm", "conflict", "confuse",
+            "confused", "connect", "connection", "conscious", "consider", "consist", "consistent", "constant", "construct", "consumer",
+            "contact", "contain", "content", "contest", "context", "continue", "contract", "contrast", "contribute", "conversation",
+            "convert", "convince", "cookie", "cooking", "corner", "corporate", "correct", "correctly", "council", "count",
+            "counter", "county", "couple", "courage", "court", "cousin", "coverage", "craft", "crash", "crazy",
+            "cream", "creative", "creature", "credit", "crime", "criminal", "crisis", "criteria", "critic", "critical",
+            "criticism", "crowd", "crucial", "culture", "curious", "current", "currently", "curtain", "custom", "customer",
+            "cycle", "damage", "dance", "danger", "dangerous", "darkness", "database", "daughter", "dealer", "debate",
+            "decade", "decent", "decision", "declare", "decline", "decorate", "decrease", "deeply", "defeat", "defend",
+            "defense", "define", "definite", "definitely", "definition", "degree", "delay", "delete", "delicate", "deliver",
+            "delivery", "demand", "democracy", "demonstrate", "density", "depart", "department", "depend", "dependent", "deposit",
+            "depressed", "depth", "deputy", "derive", "describe", "description", "desert", "deserve", "design", "designer",
+            "desire", "desperate", "despite", "dessert", "destroy", "detail", "detailed", "detect", "determine", "develop",
+            "development", "device", "devote", "dialogue", "diamond", "diary", "dictionary", "differ", "difference", "different",
+            "differently", "difficult", "difficulty", "digital", "dimension", "dinner", "direct", "direction", "directly", "director",
+            "dirty", "disappear", "disaster", "discipline", "discount", "discover", "discovery", "discuss", "discussion", "disease",
+            "display", "dispute", "distance", "distant", "distinct", "distribute", "district", "disturb", "diverse", "divide",
+            "division", "divorce", "doctor", "document", "dollar", "domestic", "dominant", "dominate", "donate", "double",
+            "doubt", "download", "downtown", "dozen", "draft", "drama", "dramatic", "drawer", "drawing", "dream",
+            "dress", "drink", "drive", "driver", "driving", "drunk", "eager", "earlier", "easily", "eastern",
+            "eating", "economic", "economy", "edition", "editor", "educate", "education", "effect", "effective", "effectively",
+            "efficient", "effort", "eight", "either", "elderly", "elect", "election", "electric", "electronic", "element",
+            "elevator", "eliminate", "elsewhere", "email", "embarrass", "embarrassed", "emerge", "emergency", "emotion", "emotional",
+            "emphasis", "emphasize", "empire", "employ", "employee", "employer", "employment", "empty", "enable", "encounter",
+            "encourage", "ending", "enemy", "energy", "engage", "engine", "engineer", "enhance", "enjoy", "enormous",
+            "ensure", "enter", "enterprise", "entertain", "entire", "entirely", "entrance", "entry", "envelope", "environment",
+            "episode", "equal", "equally", "equipment", "equivalent", "error", "escape", "especially", "essay", "essential",
+            "establish", "estate", "estimate", "ethnic", "evaluate", "evening", "event", "eventually", "everybody", "everyday",
+            "everywhere", "evidence", "exact", "exactly", "examine", "exceed", "excellent", "except", "exception", "exchange",
+            "excited", "exciting", "exclude", "excuse", "execute", "executive", "exercise", "exhibit", "exist", "existence",
+            "existing", "expand", "expect", "expense", "expensive", "experience", "experiment", "expert", "explain", "explanation",
+            "explode", "explore", "export", "expose", "express", "expression", "extend", "extension", "extensive", "extent",
+            "external", "extra", "extraordinary", "extreme", "extremely", "fabric", "facility", "factor", "factory", "faculty",
+            "failure", "fairly", "faith", "false", "familiar", "famous", "fancy", "fantastic", "farmer", "fashion",
+            "faster", "fatal", "fault", "favor", "favorite", "favourite", "feature", "federal", "feedback", "fellow",
+            "female", "fence", "festival", "fever", "fewer", "fiber", "fiction", "field", "fifteen", "fifth",
+            "fifty", "fight", "fighter", "fighting", "figure", "final", "finally", "finance", "financial", "finding",
+            "finger", "finish", "finished", "fishing", "fitness", "fixed", "flame", "flash", "flavor", "flight",
+            "float", "flood", "floor", "flour", "flower", "focus", "folder", "following", "football", "force",
+            "foreign", "forest", "forever", "forget", "forgive", "formal", "format", "former", "formula", "forth",
+            "fortune", "forty", "forum", "forward", "foundation", "founder", "fourth", "frame", "framework", "frankly",
+            "freedom", "freeze", "frequent", "frequently", "fresh", "friendly", "friendship", "frighten", "fruit", "frustrate",
+            "fully", "function", "fundamental", "funeral", "funny", "furniture", "further", "future", "galaxy", "gallery",
+            "garage", "garbage", "garden", "garlic", "gather", "gender", "generate", "generation", "generous", "genetic",
+            "genius", "gentle", "gentleman", "genuine", "gesture", "ghost", "giant", "glance", "glass", "global",
+            "glove", "golden", "governor", "grab", "grace", "grade", "gradually", "graduate", "grain", "grammar",
+            "grand", "grandfather", "grandmother", "grant", "grape", "graph", "grasp", "grass", "grateful", "grave",
+            "gravity", "greatly", "green", "greet", "grocery", "ground", "growth", "guarantee", "guard", "guess",
+            "guest", "guide", "guideline", "guilty", "guitar", "habit", "hammer", "handle", "handsome", "happened",
+            "happily", "happiness", "harbor", "hardly", "hardware", "harvest", "headline", "healthy", "hearing", "heaven",
+            "heavily", "heavy", "height", "helicopter", "hello", "helmet", "helpful", "hence", "heritage", "hesitate",
+            "hidden", "highlight", "highly", "highway", "himself", "historic", "historical", "hobby", "hockey", "holiday",
+            "honest", "honestly", "honey", "honor", "honour", "horizon", "horror", "horse", "hospital", "hostile",
+            "hotel", "household", "housing", "humble", "humor", "humour", "hungry", "hunter", "hunting", "hurry",
+            "husband", "hypothesis", "ideal", "identify", "identity", "ignore", "illegal", "illness", "illustrate", "image",
+            "imagination", "imagine", "immediate", "immediately", "immigrant", "impact", "implement", "imply", "import", "importance",
+            "impose", "impossible", "impress", "impression", "impressive", "improve", "improvement", "incident", "including", "income",
+            "increase", "increased", "increasing", "incredible", "indeed", "independent", "index", "indicate", "individual", "industrial",
+            "industry", "infant", "infection", "inflation", "influence", "inform", "information", "ingredient", "initial", "initially",
+            "initiative", "injure", "injury", "inner", "innocent", "innovation", "input", "inquiry", "insect", "insert",
+            "insight", "insist", "inspect", "inspire", "install", "instance", "instant", "instantly", "instinct", "institute",
+            "institution", "instruct", "instruction", "instrument", "insurance", "intellectual", "intelligence", "intelligent", "intend", "intense",
+            "intensity", "intention", "interact", "interest", "interested", "interesting", "internal", "international", "internet", "interpret",
+            "interrupt", "interval", "interview", "intimate", "introduce", "introduction", "invade", "invent", "invention", "invest",
+            "investigate", "investment", "investor", "invisible", "invitation", "invite", "involve", "involved", "involvement", "island",
+            "isolate", "jacket", "jealous", "jewelry", "jewellery", "joint", "journal", "journalist", "journey", "judge",
+            "judgment", "juice", "junior", "justice", "justify", "keeper", "kettle", "keyboard", "kitchen", "knife",
+            "knock", "knowledge", "label", "labor", "laboratory", "labour", "ladder", "landscape", "language", "laptop",
+            "largely", "laser", "lately", "latest", "latter", "laugh", "laughter", "launch", "laundry", "lawyer",
+            "layer", "leader", "leadership", "leading", "league", "leather", "lecture", "legal", "legend", "legislation",
+            "legitimate", "leisure", "lemon", "length", "lesson", "liberal", "liberty", "library", "license", "licence",
+            "lifestyle", "lifetime", "limit", "limitation", "limited", "linear", "liquid", "literary", "literature", "living",
+            "loaded", "lobby", "locate", "location", "logical", "lonely", "loose", "losing", "lounge", "lovely",
+            "lover", "lower", "loyal", "lucky", "luggage", "lunch", "luxury", "machine", "madam", "magazine",
+            "magic", "magnet", "maiden", "mainly", "maintain", "maintenance", "major", "majority", "maker", "makeup",
+            "manage", "management", "manager", "manner", "manual", "manufacture", "margin", "marine", "marker", "marriage",
+            "married", "marry", "massive", "master", "match", "material", "mathematics", "mature", "maximum", "mayor",
+            "meaning", "meanwhile", "measure", "measurement", "mechanic", "mechanism", "media", "medical", "medicine", "medium",
+            "meeting", "melody", "membership", "memory", "mental", "mention", "mentor", "merchant", "mercy", "merely",
+            "merge", "merit", "message", "metal", "meter", "method", "metre", "middle", "midnight", "military",
+            "million", "mineral", "minimal", "minimum", "minister", "ministry", "minor", "minority", "miracle", "mirror",
+            "misery", "missile", "missing", "mission", "mistake", "mixed", "mixture", "mobile", "model", "moderate",
+            "modern", "modest", "modify", "module", "moisture", "molecule", "monitor", "monkey", "monster", "monthly",
+            "monument", "moral", "moreover", "mortgage", "mostly", "motion", "motivate", "motivation", "motor", "mount",
+            "mountain", "mouse", "mouth", "movement", "movie", "multiple", "murder", "muscle", "museum", "mushroom",
+            "musical", "musician", "mutual", "mystery", "naked", "namely", "narrow", "native", "natural", "naturally",
+            "nature", "naval", "navigate", "nearby", "nearly", "neatly", "necessarily", "necessary", "needle", "negative",
+            "neglect", "negotiate", "neighbor", "neighborhood", "neighbour", "neighbourhood", "neither", "nephew", "nerve", "nervous",
+            "network", "neutral", "nevertheless", "newly", "newspaper", "nickel", "niece", "nightmare", "nineteen", "ninety",
+            "ninth", "noble", "nobody", "noise", "noisy", "nominal", "nominee", "nonetheless", "normal", "normally",
+            "north", "northern", "notebook", "nothing", "notion", "novel", "nowhere", "nuclear", "numerous", "nurse",
+            "nursery", "nutrition", "object", "objective", "obligation", "observe", "observer", "obtain", "obvious", "obviously",
+            "occasion", "occasional", "occasionally", "occupation", "occupy", "occur", "occurred", "occurrence", "ocean", "october",
+            "offend", "offense", "offensive", "offer", "office", "officer", "official", "offset", "online", "opening",
+            "opera", "operate", "operation", "operator", "opinion", "opponent", "opportunity", "oppose", "opposite", "opposition",
+            "optical", "optimistic", "option", "orange", "orbit", "orchestra", "ordinary", "organ", "organic", "organization",
+            "organize", "orient", "origin", "original", "originally", "orphan", "otherwise", "ought", "outcome", "outdoor",
+            "outer", "outfit", "outlet", "outline", "output", "outrage", "outside", "outstanding", "overall", "overcome",
+            "overlook", "overnight", "overseas", "overwhelm", "owner", "ownership", "oxygen", "package", "packet", "paddle",
+            "painful", "paint", "painter", "painting", "palace", "panel", "panic", "parade", "paragraph", "parallel",
+            "parameter", "parcel", "pardon", "parking", "parliament", "partial", "partially", "participate", "particle", "particular",
+            "particularly", "partly", "partner", "partnership", "passage", "passenger", "passion", "passive", "passport", "password",
+            "pasta", "paste", "patch", "patent", "patience", "patient", "patrol", "patron", "pattern", "pause",
+            "payment", "peace", "peaceful", "peanut", "peasant", "peculiar", "pedal", "penalty", "pencil", "pending",
+            "penetrate", "penguin", "penny", "pension", "pepper", "perceive", "percent", "percentage", "perception", "perfect",
+            "perfectly", "perform", "performance", "performer", "perfume", "period", "permanent", "permission", "permit", "persist",
+            "personal", "personality", "personally", "personnel", "perspective", "persuade", "petition", "petrol", "pharmacy", "phase",
+            "phenomenon", "philosophy", "photograph", "photographer", "phrase", "physical", "physically", "physician", "physics", "piano",
+            "pickup", "picnic", "picture", "piece", "pigeon", "pillow", "pilot", "pinch", "pioneer", "pirate",
+            "pistol", "pitch", "pizza", "plain", "planet", "planning", "plant", "plastic", "plate", "platform",
+            "player", "pleasant", "pleasure", "pledge", "plenty", "pocket", "poetry", "poison", "polar", "police",
+            "polish", "polite", "political", "politician", "politics", "pollution", "popular", "population", "porch", "portable",
+            "portion", "portrait", "position", "positive", "possess", "possession", "possibility", "possibly", "postage", "postal",
+            "poster", "postpone", "potato", "potential", "potentially", "pottery", "poultry", "pound", "powder", "powerful",
+            "practical", "practice", "practise", "praise", "prayer", "preach", "precaution", "precede", "precious", "precise",
+            "precisely", "precision", "predict", "prediction", "prefer", "preference", "pregnant", "prejudice", "preliminary", "premier",
+            "premise", "premium", "preparation", "prepare", "prescribe", "presence", "presentation", "preserve", "president", "presidential",
+            "press", "pressure", "presumably", "presume", "pretend", "prevail", "prevent", "preview", "previous", "previously",
+            "pride", "priest", "primarily", "primary", "prime", "primitive", "prince", "princess", "principal", "principle",
+            "print", "printer", "prior", "priority", "prison", "prisoner", "privacy", "private", "privilege", "prize",
+            "probability", "probable", "procedure", "proceed", "processing", "processor", "proclaim", "produce", "producer", "production",
+            "productive", "profession", "professional", "professor", "profile", "profit", "profitable", "profound", "programmer", "progress",
+            "progressive", "prohibit", "projection", "prominent", "promise", "promote", "promotion", "prompt", "pronounce", "proof",
+            "proper", "properly", "property", "proportion", "proposal", "propose", "prospect", "prosperity", "protect", "protection",
+            "protective", "protein", "protest", "protocol", "proud", "prove", "provider", "province", "provision", "provoke",
+            "psychological", "psychology", "publication", "publicity", "publicly", "publish", "publisher", "pudding", "pulse", "pumpkin",
+            "punch", "punish", "punishment", "pupil", "puppet", "purchase", "purely", "purple", "purpose", "purse",
+            "pursue", "pursuit", "puzzle", "pyramid", "qualify", "quality", "quantity", "quarter", "quartz", "queen",
+            "query", "quest", "questionnaire", "queue", "quiet", "quietly", "quilt", "quota", "quote", "rabbit",
+            "racial", "racing", "radar", "radiation", "radical", "radio", "radius", "railway", "rainbow", "raise",
+            "rally", "ranch", "random", "range", "rapid", "rapidly", "rarely", "ratio", "rational", "rattle",
+            "razor", "react", "reaction", "reader", "readily", "reality", "realize", "realise", "realm", "reasonable",
+            "rebel", "rebuild", "recall", "receipt", "received", "receiver", "receiving", "recently", "reception", "recipe",
+            "recipient", "reckon", "recognition", "recognize", "recognise", "recommend", "recommendation", "reconcile", "recording", "recover",
+            "recovery", "recreation", "recruit", "rectangle", "recycle", "reduce", "reduction", "refer", "referee", "reference",
+            "refine", "reflect", "reflection", "reform", "refresh", "refrigerator", "refuge", "refugee", "refund", "refusal",
+            "refuse", "regard", "regarding", "regardless", "regime", "region", "regional", "register", "registration", "regret",
+            "regular", "regularly", "regulate", "regulation", "rehearsal", "reign", "reinforce", "reject", "relate", "related",
+            "relation", "relationship", "relative", "relatively", "relax", "release", "relevant", "reliable", "relief", "relieve",
+            "religion", "religious", "reluctant", "rely", "remain", "remainder", "remaining", "remains", "remark", "remarkable",
+            "remedy", "remind", "reminder", "remote", "removal", "remove", "render", "renew", "rental", "repair",
+            "repeat", "repeatedly", "replace", "replacement", "reply", "reporter", "represent", "representation", "representative", "reproduce",
+            "republic", "republican", "reputation", "request", "require", "requirement", "rescue", "research", "researcher", "resemble",
+            "resent", "reservation", "reserve", "reservoir", "reside", "residence", "resident", "residential", "resign", "resist",
+            "resistance", "resolution", "resolve", "resort", "resource", "respect", "respective", "respectively", "respond", "response",
+            "responsibility", "responsible", "restaurant", "restore", "restrain", "restrict", "restriction", "resume", "retail", "retain",
+            "retire", "retirement", "retreat", "retrieve", "reveal", "revenge", "revenue", "reverse", "review", "revise",
+            "revision", "revive", "revolution", "revolutionary", "reward", "rhythm", "ribbon", "ridiculous", "rifle", "rightly",
+            "rigid", "rigorous", "rinse", "ripen", "ritual", "rival", "river", "roast", "robber", "robbery",
+            "robot", "robust", "rocket", "roller", "romance", "romantic", "rooster", "rotate", "rotation", "rotten",
+            "rough", "roughly", "route", "routine", "royal", "rubber", "rubbish", "rugby", "ruler", "rumor",
+            "rumour", "runner", "rural", "sacred", "sacrifice", "saddle", "sadly", "sadness", "safely", "safety",
+            "sailing", "sailor", "saint", "salad", "salary", "salmon", "salon", "salute", "sample", "sanction",
+            "sandal", "sandwich", "satellite", "satisfaction", "satisfactory", "satisfy", "saturday", "sauce", "saucer", "sausage",
+            "savage", "saving", "savings", "scale", "scandal", "scarce", "scare", "scared", "scarf", "scatter",
+            "scenario", "scene", "scenery", "scent", "schedule", "scheme", "scholar", "scholarship", "science", "scientific",
+            "scientist", "scissors", "scold", "scoop", "scope", "score", "scout", "scramble", "scrap", "scrape",
+            "scratch", "scream", "screen", "screw", "script", "scroll", "scrub", "sculpture", "seafood", "search",
+            "season", "seasonal", "secondly", "secret", "secretary", "section", "sector", "secure", "security", "segment",
+            "seize", "seldom", "select", "selection", "selfish", "seller", "semester", "seminar", "senate", "senator",
+            "senior", "sensation", "sensible", "sensitive", "sentence", "sentiment", "separate", "separated", "separately", "separation",
+            "september", "sequence", "sergeant", "serious", "seriously", "sermon", "servant", "serve", "server", "session",
+            "setting", "settle", "settlement", "settler", "seven", "seventeen", "seventh", "seventy", "severe", "severely",
+            "sewage", "sewing", "shade", "shadow", "shaft", "shake", "shallow", "shame", "shampoo", "shape",
+            "sharp", "sharply", "shatter", "shave", "sheep", "sheer", "sheet", "shelf", "shell", "shelter",
+            "shepherd", "sheriff", "shield", "shift", "shine", "shiny", "shipping", "shirt", "shiver", "shock",
+            "shoot", "shooting", "shopping", "shore", "shortage", "shortly", "shorts", "shoulder", "shout", "shove",
+            "shovel", "shower", "shrimp", "shrink", "shrug", "shuffle", "shuttle", "sibling", "sickness", "sidewalk",
+            "siege", "sight", "signal", "signature", "significance", "significant", "significantly", "silence", "silent", "silicon",
+            "silly", "silver", "similar", "similarly", "simplify", "simply", "simulate", "simultaneous", "sincere", "sincerely",
+            "singer", "singing", "sink", "siren", "situated", "situation", "sixteen", "sixth", "sixty", "skate",
+            "skeleton", "sketch", "skiing", "skill", "skilled", "skillful", "skinny", "skirt", "skull", "slang",
+            "slash", "slate", "slaughter", "slave", "slavery", "sleep", "sleepy", "sleeve", "slender", "slice",
+            "slide", "slight", "slightly", "slime", "sling", "slipper", "slippery", "slogan", "slope", "slowly",
+            "slumber", "smart", "smash", "smell", "smile", "smoke", "smoking", "smooth", "smoothly", "smuggle",
+            "snack", "snail", "snake", "snatch", "sneak", "sneaker", "sneeze", "sniff", "snore", "snowy",
+            "soccer", "socialist", "society", "socket", "sodium", "softball", "soften", "softly", "software", "solar",
+            "soldier", "solely", "solemn", "solid", "solitary", "solution", "solve", "somebody", "somehow", "someday",
+            "somewhat", "somewhere", "soothe", "sophisticated", "soprano", "sorrow", "soundtrack", "source", "south", "southern",
+            "souvenir", "sovereign", "spacecraft", "spacious", "spade", "spaghetti", "spanish", "spare", "spark", "sparkle",
+            "sparrow", "spatial", "speaker", "specialist", "specialize", "specially", "species", "specific", "specifically", "specification",
+            "specify", "specimen", "spectacle", "spectacular", "spectator", "spectrum", "speculate", "speech", "speed", "spell",
+            "spelling", "spending", "sphere", "spice", "spicy", "spider", "spike", "spill", "spinach", "spinal",
+            "spine", "spiral", "spirit", "spiritual", "spite", "splash", "splendid", "split", "spoil", "spokesman",
+            "sponge", "sponsor", "spontaneous", "spoon", "sport", "spotlight", "spouse", "spray", "spread", "spring",
+            "sprinkle", "sprint", "sprout", "squad", "square", "squash", "squat", "squeeze", "squirrel", "stable",
+            "stack", "stadium", "staff", "stage", "stagger", "stain", "stair", "staircase", "stake", "stale",
+            "stalk", "stall", "stamp", "stance", "standard", "standing", "standpoint", "staple", "starch", "stare",
+            "stark", "starlight", "starter", "startle", "starve", "statement", "static", "station", "stationary", "stationery",
+            "statistic", "statistical", "statistics", "statue", "status", "statute", "steady", "steak", "steal", "steam",
+            "steel", "steep", "steer", "stellar", "stencil", "stereo", "stereotype", "sterile", "stern", "steward",
+            "stick", "sticker", "sticky", "stiff", "stillness", "stimulate", "stimulus", "sting", "stink", "stint",
+            "stipulate", "stitch", "stock", "stocking", "stomach", "stone", "stool", "stoop", "storage", "storm",
+            "stormy", "stout", "stove", "straight", "straighten", "strain", "strait", "strand", "strange", "strangely",
+            "stranger", "strangle", "strap", "strategic", "strategy", "straw", "strawberry", "stray", "streak", "stream",
+            "strength", "strengthen", "strenuous", "stress", "stressful", "stretch", "strict", "strictly", "stride", "strife",
+            "strike", "striking", "string", "strip", "stripe", "strive", "stroke", "stroll", "strongly", "structural",
+            "structure", "struggle", "stubborn", "studio", "stumble", "stump", "stunt", "stupid", "sturdy", "stutter",
+            "stylish", "subject", "subjective", "submarine", "submit", "subordinate", "subscribe", "subscription", "subsequent", "subsequently",
+            "subsidy", "substance", "substantial", "substitute", "subtle", "subtract", "suburb", "suburban", "subway", "succeed",
+            "success", "successful", "successfully", "succession", "successive", "successor", "sudden", "suddenly", "suffer", "suffering",
+            "sufficient", "sugar", "suggest", "suggestion", "suicide", "suitable", "suitcase", "suite", "sulfur", "summary",
+            "summer", "summit", "summon", "sunday", "sunflower", "sunlight", "sunny", "sunrise", "sunset", "sunshine",
+            "super", "superb", "superficial", "superintendent", "superior", "supermarket", "supervise", "supervision", "supervisor", "supper",
+            "supplement", "supplier", "supply", "supporter", "suppose", "supposed", "suppress", "supreme", "surely", "surface",
+            "surge", "surgeon", "surgery", "surname", "surplus", "surprise", "surprised", "surprising", "surprisingly", "surrender",
+            "surround", "surrounding", "surveillance", "survey", "survival", "survive", "survivor", "suspect", "suspend", "suspense",
+            "suspicion", "suspicious", "sustain", "sustainable", "swallow", "swamp", "swarm", "swear", "sweat", "sweater",
+            "sweep", "sweet", "sweetheart", "swell", "swift", "swimming", "swing", "switch", "sword", "syllable",
+            "symbol", "symbolic", "symmetry", "sympathetic", "sympathy", "symphony", "symptom", "syndrome", "syntax", "synthesis",
+            "synthetic", "syrup", "systematic", "tablet", "tackle", "tactic", "tailor", "talent", "talented", "tangerine",
+            "tangle", "tanker", "target", "tariff", "taste", "tasty", "tattoo", "tavern", "taxpayer", "teacher",
+            "teaching", "teacup", "teammate", "teapot", "tease", "technical", "technician", "technique", "technological", "technology",
+            "tedious", "teenage", "teenager", "telegram", "telegraph", "telephone", "telescope", "television", "temper", "temperature",
+            "temple", "temporary", "tempt", "temptation", "tenant", "tendency", "tender", "tennis", "tenor", "tense",
+            "tension", "tentative", "tenth", "terminal", "terminate", "terrace", "terrain", "terrible", "terribly", "terrific",
+            "terrify", "territory", "terror", "terrorism", "terrorist", "testament", "testify", "testimony", "testing", "textbook",
+            "textile", "texture", "thankful", "theater", "theatre", "theft", "theme", "theology", "theoretical", "theory",
+            "therapist", "therapy", "thereby", "therefore", "thermal", "thermometer", "thesis", "thick", "thicken", "thickness",
+            "thief", "thigh", "thimble", "thinker", "thirst", "thirsty", "thirteen", "thirty", "thorough", "thoroughly",
+            "thoughtful", "thrash", "thread", "threat", "threaten", "threshold", "thrift", "thrill", "thriller", "thrive",
+            "throat", "throne", "throttle", "throughout", "throw", "thrust", "thumb", "thump", "thunder", "thunderstorm",
+            "thursday", "ticket", "tickle", "tidal", "tiger", "tight", "tighten", "tightly", "timber", "timely",
+            "timing", "timid", "tinker", "tinsel", "tiptoe", "tired", "tissue", "title", "toast", "toaster",
+            "tobacco", "toddler", "toenail", "toilet", "token", "tolerance", "tolerant", "tolerate", "tomato", "tombstone",
+            "tongue", "tonic", "toolbox", "tooth", "toothache", "toothbrush", "toothpaste", "topic", "topical", "topple",
+            "torch", "torment", "tornado", "torpedo", "torrent", "tortoise", "torture", "totally", "touchdown", "tough",
+            "tourism", "tourist", "tournament", "towel", "tower", "toxic", "trace", "tractor", "trademark", "trader",
+            "trading", "tradition", "traditional", "traditionally", "traffic", "tragedy", "tragic", "trail", "trailer", "trainee",
+            "trainer", "training", "trait", "traitor", "tramp", "trample", "trance", "tranquil", "transact", "transaction",
+            "transcript", "transfer", "transform", "transformation", "transit", "transition", "translate", "translation", "translator", "transmission",
+            "transmit", "transparent", "transplant", "transport", "transportation", "transpose", "trash", "trauma", "traumatic", "traveler",
+            "traveller", "traverse", "treacherous", "tread", "treason", "treasure", "treasurer", "treasury", "treatment", "treaty",
+            "treble", "tremble", "tremendous", "trench", "trend", "trendy", "trial", "triangle", "tribal", "tribe",
+            "tribunal", "tribute", "trick", "trickle", "tricky", "tricycle", "trigger", "trillion", "trilogy", "trinity",
+            "trinket", "triple", "triumph", "triumphant", "trivial", "trolley", "trombone", "troop", "trophy", "tropic",
+            "tropical", "troublesome", "trough", "troupe", "trousers", "trout", "trowel", "truant", "truce", "truck",
+            "trudge", "truly", "trumpet", "trundle", "trunk", "trustee", "trustworthy", "truthful", "tuesday", "tuition",
+            "tulip", "tumble", "tumor", "tumour", "tumult", "tundra", "tuner", "tunic", "tunnel", "turban",
+            "turbine", "turbulent", "turmoil", "turnip", "turnover", "turquoise", "turret", "turtle", "tutor", "tutorial",
+            "tuxedo", "twang", "tweak", "tweed", "tweet", "tweezers", "twelfth", "twilight", "twine", "twinge",
+            "twinkle", "twirl", "twist", "twitch", "twitter", "tycoon", "typhoon", "typical", "typically", "typist",
+            "tyranny", "tyrant", "ultimate", "ultimately", "umbrella", "umpire", "unable", "unanimous", "unaware", "unbelievable",
+            "uncertain", "uncertainty", "uncle", "uncomfortable", "uncommon", "unconscious", "undergo", "undergraduate", "underground", "underline",
+            "underlying", "undermine", "underneath", "understanding", "undertake", "undertaking", "underwear", "undoubtedly", "uneasy", "unemployed",
+            "unemployment", "unexpected", "unfair", "unfamiliar", "unfortunate", "unfortunately", "unhappy", "unhealthy", "uniform", "unify",
+            "union", "unique", "unite", "united", "unity", "universal", "universe", "university", "unjust", "unkind",
+            "unknown", "unless", "unlike", "unlikely", "unlimited", "unload", "unlock", "unlucky", "unnecessary", "unpack",
+            "unpleasant", "unpopular", "unpredictable", "unreasonable", "unrest", "unsafe", "unsatisfactory", "unseen", "unselfish", "unstable",
+            "unsteady", "unsuccessful", "unsuitable", "unsure", "untidy", "untie", "unusual", "unusually", "unveil", "unwanted",
+            "unwelcome", "unwell", "unwilling", "unwind", "unwise", "unworthy", "unwrap", "upbeat", "upbringing", "upcoming",
+            "update", "upgrade", "upheaval", "uphill", "uphold", "upkeep", "uplift", "upload", "upper", "upright",
+            "uprising", "uproar", "uproot", "upset", "upside", "upstairs", "upstream", "uptake", "uptown", "upturn",
+            "upward", "upwards", "uranium", "urban", "urchin", "urgency", "urgent", "urinal", "urine", "usage",
+            "useful", "useless", "user", "usher", "utensil", "utility", "utilize", "utilise", "utmost", "utopia",
+            "utter", "utterance", "utterly", "vacancy", "vacant", "vacation", "vaccinate", "vaccination", "vaccine", "vacuum",
+            "vague", "vaguely", "vainly", "valet", "valiant", "valid", "validate", "validity", "valley", "valor",
+            "valour", "valuable", "valuation", "valve", "vampire", "vandal", "vanilla", "vanish", "vanity", "vantage",
+            "vapor", "vapour", "variable", "variance", "variant", "variation", "varied", "variety", "various", "varnish",
+            "varsity", "vascular", "vassal", "vastly", "vault", "vector", "vegetable", "vegetarian", "vegetation", "vehement",
+            "vehicle", "velocity", "velvet", "vending", "vendor", "veneer", "venerable", "vengeance", "venison", "venom",
+            "venomous", "ventilate", "ventilation", "venture", "venue", "veranda", "verbal", "verbatim", "verdict", "verge",
+            "verify", "vermin", "vernacular", "versatile", "verse", "version", "versus", "vertebra", "vertical", "vertigo",
+            "vessel", "vestige", "veteran", "veterinarian", "veterinary", "viable", "viaduct", "vibrant", "vibrate", "vibration",
+            "vicar", "vicinity", "vicious", "victim", "victor", "victorious", "victory", "videotape", "viewer", "viewpoint",
+            "vigil", "vigilance", "vigilant", "vigor", "vigorous", "vigour", "viking", "villa", "village", "villager",
+            "villain", "vindicate", "vinegar", "vineyard", "vintage", "viola", "violate", "violation", "violence", "violent",
+            "violently", "violet", "violin", "violinist", "viper", "viral", "virgin", "virtual", "virtually", "virtue",
+            "virtuous", "virus", "viscous", "visibility", "visible", "visibly", "vision", "visionary", "visitor", "visor",
+            "vista", "visual", "visualize", "visualise", "vital", "vitality", "vitally", "vitamin", "vivid", "vividly",
+            "vixen", "vocabulary", "vocal", "vocation", "vocational", "vodka", "vogue", "voicemail", "volatile", "volcanic",
+            "volcano", "volley", "volleyball", "voltage", "volume", "voluntary", "volunteer", "vomit", "voodoo", "voracious",
+            "vortex", "voter", "voting", "vouch", "voucher", "vowel", "voyage", "vulgar", "vulnerable", "vulture",
+            "waddle", "waffle", "wager", "wagon", "waist", "waistcoat", "waiter", "waitress", "waive", "waiver",
+            "waken", "walker", "walkway", "wallet", "wallop", "wallow", "wallpaper", "walnut", "walrus", "waltz",
+            "wander", "wanderer", "waning", "wanton", "warble", "warden", "wardrobe", "warehouse", "warfare", "warhead",
+            "warily", "warlike", "warlock", "warlord", "warmly", "warmth", "warning", "warrant", "warranty", "warren",
+            "warrior", "warship", "wartime", "washable", "washbasin", "washer", "washing", "wasteful", "wasteland", "watchful",
+            "watchmaker", "watchman", "waterfall", "waterfront", "watering", "waterlog", "watermark", "watermelon", "waterproof", "watershed",
+            "watertight", "waterway", "watery", "wattage", "waver", "waxwork", "wayfarer", "waylay", "wayside", "wayward",
+            "weaken", "weakling", "weakly", "weakness", "wealth", "wealthy", "weapon", "weaponry", "wearable", "wearily",
+            "weariness", "wearisome", "weary", "weasel", "weather", "weatherman", "weave", "weaver", "webbing", "webinar",
+            "website", "wedding", "wedge", "wedlock", "wednesday", "weekly", "weeping", "weigh", "weightless", "weighty",
+            "weird", "weirdo", "welder", "welfare", "wellbeing", "wellness", "welter", "wench", "western", "westerner",
+            "westward", "wetland", "wetsuit", "whack", "whale", "whaler", "whaling", "wharf", "wheat", "wheedle",
+            "wheel", "wheelbarrow", "wheelchair", "wheeler", "wheeze", "whelp", "whence", "whenever", "whereas", "whereby",
+            "wherein", "whereof", "whereupon", "wherever", "wherry", "whetstone", "whiff", "whilst", "whimper", "whimsical",
+            "whimsy", "whine", "whinny", "whiplash", "whippet", "whirl", "whirlpool", "whirlwind", "whisk", "whisker",
+            "whiskey", "whisky", "whisper", "whistle", "whiten", "whiteness", "whitewash", "whither", "whiting", "whitish",
+            "whittle", "whizz", "whoever", "wholesale", "wholesaler", "wholesome", "wholly", "whoop", "whooping", "whopper",
+            "whopping", "whorl", "wicked", "wickedly", "wickedness", "wicker", "wicket", "widen", "widespread", "widow",
+            "widower", "width", "wield", "wiener", "wiggle", "wigwam", "wildcat", "wilderness", "wildfire", "wildlife",
+            "wildly", "wildness", "wilful", "willful", "willing", "willingly", "willingness", "willow", "willowy", "willpower",
+            "wimple", "wince", "winch", "windbag", "windbreak", "windfall", "winding", "windlass", "windmill", "windowpane",
+            "windowsill", "windpipe", "windscreen", "windshield", "windsock", "windswept", "windward", "windy", "winery", "wingspan",
+            "winkle", "winner", "winning", "winnow", "winsome", "winter", "wintertime", "wintry", "wiper", "wireless",
+            "wiring", "wisdom", "wisely", "wishful", "wisp", "wispy", "wistful", "witch", "witchcraft", "withdraw",
+            "withdrawal", "wither", "withhold", "withstand", "witless", "witness", "witticism", "wittily", "witty", "wizard",
+            "wizardry", "wobble", "wobbly", "woeful", "woefully", "wolfish", "wolverine", "womanhood", "womankind", "womanly",
+            "wombat", "wonderful", "wonderfully", "wonderland", "wondrous", "wonted", "wooden", "woodland", "woodpecker", "woodpile",
+            "woodshed", "woodwork", "woody", "woolen", "woollen", "woolly", "wording", "wordless", "wordplay", "wordy",
+            "workable", "workaday", "workaholic", "workbench", "workbook", "workday", "worker", "workforce", "workhorse", "workhouse",
+            "workload", "workman", "workmanship", "workout", "workplace", "workroom", "worksheet", "workshop", "workspace", "workstation",
+            "worktop", "worldwide", "worldly", "wormhole", "wormwood", "worn", "worried", "worrier", "worrisome", "worsen",
+            "worship", "worshipper", "worsted", "worthless", "worthwhile", "worthy", "would", "wound", "wrangle", "wrapper",
+            "wrapping", "wrath", "wrathful", "wreak", "wreath", "wreathe", "wreck", "wreckage", "wrecker", "wrench",
+            "wrest", "wrestle", "wrestler", "wrestling", "wretch", "wretched", "wriggle", "wring", "wringer", "wrinkle",
+            "wrinkly", "wrist", "wristband", "wristwatch", "writer", "writhe", "wrongdoer", "wrongdoing", "wrongful", "wrongly",
+            "wrought", "wryly", "yacht", "yachting", "yachtsman", "yahoo", "yankee", "yardage", "yardstick", "yarrow",
+            "yawning", "yearbook", "yearling", "yearly", "yearn", "yearning", "yeast", "yelling", "yellowish", "yeoman",
+            "yesteryear", "yield", "yielding", "yodel", "yogurt", "yoghurt", "yokel", "yonder", "younger", "youngest",
+            "youngster", "yours", "yourselves", "youth", "youthful", "yowl", "yucca", "yuletide", "yummy", "zealot",
+            "zealous", "zebra", "zenith", "zephyr", "zeppelin", "zigzag", "zillion", "zipper", "zircon", "zodiac",
+            "zombie", "zonal", "zoning", "zoological", "zoologist", "zoology", "zucchini"
+        };
+        for (String w : tier2) {
+            if (!COMMON_ENGLISH_WEIGHTS.containsKey(w)) {
+                COMMON_ENGLISH_WEIGHTS.put(w, 30);
+            }
+        }
+    }
+
+    private static int levenshteinDistance(final String a, final String b) {
+        final int n = a.length();
+        final int m = b.length();
+        int[] prev = new int[m + 1];
+        int[] curr = new int[m + 1];
+        for (int j = 0; j <= m; j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= n; i++) {
+            curr[0] = i;
+            final char ca = a.charAt(i - 1);
+            for (int j = 1; j <= m; j++) {
+                final int cost = (ca == b.charAt(j - 1)) ? 0 : 1;
+                curr[j] = Math.min(Math.min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] tmp = prev;
+            prev = curr;
+            curr = tmp;
+        }
+        return prev[m];
+    }
+
+    private static boolean isPlainLetters(final String word) {
+        for (int i = 0; i < word.length(); i++) {
+            if (!Character.isLetter(word.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAllUpperCaseWord(final String word) {
+        if (word.length() < 2) {
+            return false;
+        }
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            if (!Character.isLetter(c) || !Character.isUpperCase(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int scoreSpellingCandidate(final String typedWord, final String candidate, final int rankIndex) {
+        final String typedLower = typedWord.toLowerCase(Locale.ROOT);
+        final String candLower = candidate.toLowerCase(Locale.ROOT);
+        final int dist = levenshteinDistance(typedLower, candLower);
+        int score = Math.max(0, 40 - rankIndex * 7);
+        Integer commonBonus = COMMON_ENGLISH_WEIGHTS.get(candLower);
+        if (commonBonus != null) {
+            score += commonBonus;
+        }
+        score -= dist * 14;
+        if (isPlainLetters(typedWord) && !isPlainLetters(candidate)) {
+            score -= 25;
+        }
+        if (!isAllUpperCaseWord(typedWord) && isAllUpperCaseWord(candidate)) {
+            score -= 20;
+        }
+        if (Math.abs(typedWord.length() - candidate.length()) > 2) {
+            score -= 15;
+        }
+        return score;
+    }
+
     @Nullable
     private String findSpellingCorrection(final String typedWord, final SuggestedWords suggestedWords) {
         if (TextUtils.isEmpty(typedWord) || suggestedWords == null || suggestedWords.isEmpty()) {
@@ -2970,9 +3440,31 @@ public final class InputLogic {
             return null;
         }
         if (suggestedWords.getWillAutoCorrect() || !suggestedWords.getTypedWordValid()) {
-            String correction = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
-            if (!TextUtils.isEmpty(correction) && !typedWord.equalsIgnoreCase(correction)) {
-                return correction;
+            String bestCandidate = null;
+            int bestScore = Integer.MIN_VALUE;
+            final int maxCheck = Math.min(suggestedWords.size(), 6);
+            final String typedLower = typedWord.toLowerCase(Locale.ROOT);
+            for (int i = SuggestedWords.INDEX_OF_AUTO_CORRECTION; i < maxCheck; i++) {
+                String candidate = suggestedWords.getWord(i);
+                if (TextUtils.isEmpty(candidate) || typedWord.equalsIgnoreCase(candidate)) {
+                    continue;
+                }
+                int dist = levenshteinDistance(typedLower, candidate.toLowerCase(Locale.ROOT));
+                if (dist > Math.max(3, typedWord.length() / 2 + 1)) {
+                    continue;
+                }
+                int score = scoreSpellingCandidate(typedWord, candidate, i);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestCandidate = candidate;
+                }
+            }
+            if (bestCandidate != null) {
+                return bestCandidate;
+            }
+            String fallback = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
+            if (!TextUtils.isEmpty(fallback) && !typedWord.equalsIgnoreCase(fallback)) {
+                return fallback;
             }
         }
         return null;
@@ -3029,14 +3521,47 @@ public final class InputLogic {
     }
 
     private String makeDistractor(String correctWord, String typedWord) {
-        // 1. Try another real dictionary candidate if available
-        for (int i = 0; i < mSuggestedWords.size(); i++) {
+        // 1. Prefer another common, plausible dictionary candidate close to the correct word
+        String bestDictCandidate = null;
+        int bestScore = 15; // Require a minimum plausibility score to avoid obscure words
+        final String correctLower = correctWord.toLowerCase(Locale.ROOT);
+        for (int i = 1; i < Math.min(mSuggestedWords.size(), 6); i++) {
             String candidate = mSuggestedWords.getWord(i);
-            if (!candidate.equalsIgnoreCase(correctWord) && !candidate.equalsIgnoreCase(typedWord)) {
-                return candidate;
+            if (TextUtils.isEmpty(candidate)
+                    || candidate.equalsIgnoreCase(correctWord)
+                    || candidate.equalsIgnoreCase(typedWord)
+                    || !isPlainLetters(candidate)) {
+                continue;
+            }
+            int dist = levenshteinDistance(correctLower, candidate.toLowerCase(Locale.ROOT));
+            if (dist <= 2) {
+                int score = scoreSpellingCandidate(correctWord, candidate, i);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestDictCandidate = candidate;
+                }
             }
         }
-        // 2. Fallback: drop a middle character
+        if (bestDictCandidate != null) {
+            return bestDictCandidate;
+        }
+        // 2. Realistic human-like misspelling: swap ie/ei if present
+        String lower = correctWord.toLowerCase(Locale.ROOT);
+        int ieIdx = lower.indexOf("ie");
+        if (ieIdx >= 0) {
+            String swapped = correctWord.substring(0, ieIdx) + "ei" + correctWord.substring(ieIdx + 2);
+            if (!swapped.equalsIgnoreCase(typedWord) && !swapped.equalsIgnoreCase(correctWord)) {
+                return swapped;
+            }
+        }
+        int eiIdx = lower.indexOf("ei");
+        if (eiIdx >= 0) {
+            String swapped = correctWord.substring(0, eiIdx) + "ie" + correctWord.substring(eiIdx + 2);
+            if (!swapped.equalsIgnoreCase(typedWord) && !swapped.equalsIgnoreCase(correctWord)) {
+                return swapped;
+            }
+        }
+        // 3. Fallback: drop a middle character
         if (correctWord.length() > 3) {
             int mid = correctWord.length() / 2;
             String dropped = correctWord.substring(0, mid) + correctWord.substring(mid + 1);
@@ -3044,7 +3569,7 @@ public final class InputLogic {
                 return dropped;
             }
         }
-        // 3. Second fallback: duplicate the middle character
+        // 4. Second fallback: duplicate the middle character
         if (correctWord.length() > 2) {
             int mid = correctWord.length() / 2;
             String doubled = correctWord.substring(0, mid) + correctWord.charAt(mid) + correctWord.substring(mid);
