@@ -3368,6 +3368,437 @@ public final class InputLogic {
         }
     }
 
+    private static volatile Map<String, List<String>> sPhoneticCommonIndex;
+
+    private static Map<String, List<String>> getPhoneticCommonIndex() {
+        Map<String, List<String>> index = sPhoneticCommonIndex;
+        if (index != null) {
+            return index;
+        }
+        final Map<String, List<String>> built = new HashMap<>();
+        for (final String word : COMMON_ENGLISH_WEIGHTS.keySet()) {
+            final PhoneticProfile profile = buildPhoneticProfile(word);
+            for (final String consKey : profile.consKeys) {
+                if (!consKey.isEmpty()) {
+                    List<String> bucket = built.get(consKey);
+                    if (bucket == null) {
+                        bucket = new ArrayList<>();
+                        built.put(consKey, bucket);
+                    }
+                    bucket.add(word);
+                }
+            }
+        }
+        sPhoneticCommonIndex = built;
+        return built;
+    }
+
+    private static final class PhoneticProfile {
+        final List<String> consKeys;
+        final List<String> vowelKeys;
+
+        PhoneticProfile(final List<String> consKeys, final List<String> vowelKeys) {
+            this.consKeys = consKeys;
+            this.vowelKeys = vowelKeys;
+        }
+    }
+
+    private static boolean isVowelChar(final char c) {
+        return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'y';
+    }
+
+    private static void appendCons(final StringBuilder consOut, final StringBuilder vowOut, final String s) {
+        for (int k = 0; k < s.length(); k++) {
+            final char c = s.charAt(k);
+            if (consOut.length() == 0 || consOut.charAt(consOut.length() - 1) != c) {
+                consOut.append(c);
+            }
+            final char lower = Character.toLowerCase(c);
+            if (vowOut.length() == 0 || vowOut.charAt(vowOut.length() - 1) != lower) {
+                vowOut.append(lower);
+            }
+        }
+    }
+
+    private static void appendVowel(final StringBuilder consOut, final StringBuilder vowOut, final char v) {
+        if (consOut.length() == 0 && vowOut.length() == 0) {
+            consOut.append('A'); // Preserve initial vowel onset (e.g., "enough" vs "knife")
+        }
+        if (vowOut.length() == 0 || vowOut.charAt(vowOut.length() - 1) != v) {
+            vowOut.append(v);
+        }
+    }
+
+    /**
+     * Builds primary and alternate English phonetic keys:
+     * - consKeys: consonant-skeleton keys (handles silent letters, ph/f, gh, ch/k, soft c/g, tion/shun, etc.)
+     * - vowelKeys: consonant + broad vowel-sound keys (distinguishes phone vs fine, night vs note, school vs skull)
+     */
+    private static PhoneticProfile buildPhoneticProfile(final String word) {
+        final String w = word.toLowerCase(Locale.ROOT);
+        final List<String> consKeys = new ArrayList<>(4);
+        final List<String> vowelKeys = new ArrayList<>(4);
+        if (w.isEmpty()) {
+            consKeys.add("");
+            vowelKeys.add("");
+            return new PhoneticProfile(consKeys, vowelKeys);
+        }
+
+        final int n = w.length();
+        for (int mode = 0; mode < 4; mode++) {
+            final boolean alt1 = (mode & 1) != 0; // ch->K, gh->F, sch->X, -ture->XR, ou->U, eigh->I
+            final boolean alt2 = (mode & 2) != 0; // soft g->G, silent leading h, su->X, sw->S, isl->iL
+            final StringBuilder cOut = new StringBuilder(n);
+            final StringBuilder vOut = new StringBuilder(n);
+            int i = 0;
+
+            if (n >= 2) {
+                if (w.startsWith("kn") || w.startsWith("gn") || w.startsWith("pn")) {
+                    i = 1;
+                } else if (w.startsWith("wr") || w.startsWith("rh")) {
+                    appendCons(cOut, vOut, "R");
+                    i = 2;
+                } else if (w.startsWith("ps")) {
+                    appendCons(cOut, vOut, "S");
+                    i = 2;
+                } else if (w.startsWith("pt")) {
+                    appendCons(cOut, vOut, "T");
+                    i = 2;
+                } else if (w.startsWith("wh")) {
+                    appendCons(cOut, vOut, (n >= 3 && w.charAt(2) == 'o') ? "H" : "W");
+                    i = 2;
+                } else if (w.charAt(0) == 'x') {
+                    appendCons(cOut, vOut, "S");
+                    i = 1;
+                } else if (alt2 && w.charAt(0) == 'h' && isVowelChar(w.charAt(1))) {
+                    i = 1; // silent leading h (hour, honest, honor)
+                } else if (alt2 && w.startsWith("isl")) {
+                    appendVowel(cOut, vOut, 'I');
+                    appendCons(cOut, vOut, "L");
+                    i = 3;
+                }
+            }
+
+            while (i < n) {
+                final char ch = w.charAt(i);
+                final int rem = n - i;
+
+                if (rem >= 5 && (w.startsWith("tious", i) || w.startsWith("cious", i))) {
+                    appendCons(cOut, vOut, "X");
+                    appendVowel(cOut, vOut, 'e');
+                    appendCons(cOut, vOut, "S");
+                    i += 5;
+                    continue;
+                }
+                if (rem >= 4 && (w.startsWith("tion", i) || w.startsWith("sion", i) || w.startsWith("cian", i))) {
+                    appendCons(cOut, vOut, "X");
+                    appendVowel(cOut, vOut, 'e');
+                    appendCons(cOut, vOut, "N");
+                    i += 4;
+                    continue;
+                }
+                if (i > 0 && rem >= 4 && w.startsWith("ture", i)) {
+                    appendCons(cOut, vOut, alt1 ? "X" : "T");
+                    appendVowel(cOut, vOut, alt1 ? 'e' : 'U');
+                    appendCons(cOut, vOut, "R");
+                    i += 4;
+                    continue;
+                }
+                if (rem >= 4 && w.startsWith("ough", i)) {
+                    if (alt1) {
+                        appendVowel(cOut, vOut, 'u');
+                        appendCons(cOut, vOut, "F");
+                    } else {
+                        // Covers "though" (o), "thought" (o), and "through" (U when alt2)
+                        appendVowel(cOut, vOut, alt2 ? 'U' : 'o');
+                    }
+                    i += 4;
+                    continue;
+                }
+                if (rem >= 4 && w.startsWith("augh", i)) {
+                    if (alt1) {
+                        appendVowel(cOut, vOut, 'a');
+                        appendCons(cOut, vOut, "F");
+                    } else {
+                        appendVowel(cOut, vOut, 'o');
+                    }
+                    i += 4;
+                    continue;
+                }
+                if (rem >= 4 && w.startsWith("eigh", i)) {
+                    appendVowel(cOut, vOut, alt1 ? 'I' : 'A'); // height vs weight
+                    i += 4;
+                    continue;
+                }
+                if (rem >= 3 && w.startsWith("igh", i)) {
+                    appendVowel(cOut, vOut, 'I');
+                    i += 3;
+                    continue;
+                }
+                if (rem >= 3 && w.startsWith("sch", i)) {
+                    appendCons(cOut, vOut, alt1 ? "X" : "SK");
+                    i += 3;
+                    continue;
+                }
+                if (rem >= 3 && w.startsWith("dg", i) && "eiy".indexOf(w.charAt(i + 2)) >= 0) {
+                    appendCons(cOut, vOut, "J");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 3 && w.startsWith("tch", i)) {
+                    appendCons(cOut, vOut, "X");
+                    i += 3;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("ph", i)) {
+                    appendCons(cOut, vOut, "F");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("sh", i)) {
+                    appendCons(cOut, vOut, "X");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("th", i)) {
+                    appendCons(cOut, vOut, "0");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("ch", i)) {
+                    appendCons(cOut, vOut, alt1 ? "K" : "X");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("ck", i)) {
+                    appendCons(cOut, vOut, "K");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("qu", i)) {
+                    appendCons(cOut, vOut, "KW");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("gh", i)) {
+                    if (i == 0) {
+                        appendCons(cOut, vOut, "G");
+                    } else if (alt1 && isVowelChar(w.charAt(i - 1))) {
+                        appendCons(cOut, vOut, "F");
+                    }
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("gn", i) && (rem == 2 || !isVowelChar(w.charAt(i + 2)))) {
+                    appendCons(cOut, vOut, "N");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 3 && w.startsWith("sc", i) && "eiy".indexOf(w.charAt(i + 2)) >= 0) {
+                    appendCons(cOut, vOut, "S");
+                    i += 2;
+                    continue;
+                }
+                if (i > 0 && rem >= 3 && (
+                        ((w.startsWith("ti", i) || w.startsWith("ci", i) || w.startsWith("si", i))
+                                && "aou".indexOf(w.charAt(i + 2)) >= 0)
+                        || (w.startsWith("ce", i) && w.charAt(i + 2) == 'a'))) {
+                    appendCons(cOut, vOut, "X");
+                    i += 2;
+                    continue;
+                }
+                if (alt2 && i == 0 && rem >= 3 && w.startsWith("su")) {
+                    appendCons(cOut, vOut, "X");
+                    appendVowel(cOut, vOut, 'u');
+                    i += 2;
+                    continue;
+                }
+                if (alt2 && rem >= 2 && w.startsWith("sw", i)) {
+                    appendCons(cOut, vOut, "S");
+                    i += 2;
+                    continue;
+                }
+                if (rem == 2 && (w.startsWith("mb", i) || w.startsWith("mn", i))) {
+                    appendCons(cOut, vOut, "M");
+                    i += 2;
+                    continue;
+                }
+                if (rem >= 2 && w.startsWith("bt", i)) {
+                    appendCons(cOut, vOut, "T");
+                    i += 2;
+                    continue;
+                }
+
+                // Vowel digraphs
+                if (rem >= 2) {
+                    if (w.startsWith("ee", i) || w.startsWith("ea", i)
+                            || w.startsWith("ie", i) || w.startsWith("ei", i)) {
+                        appendVowel(cOut, vOut, 'E');
+                        i += 2;
+                        continue;
+                    }
+                    if (w.startsWith("oo", i) || w.startsWith("ew", i)
+                            || w.startsWith("ue", i) || w.startsWith("ui", i)) {
+                        appendVowel(cOut, vOut, 'U');
+                        i += 2;
+                        continue;
+                    }
+                    if (w.startsWith("ai", i) || w.startsWith("ay", i) || w.startsWith("ey", i)) {
+                        appendVowel(cOut, vOut, 'A');
+                        i += 2;
+                        continue;
+                    }
+                    if (w.startsWith("oa", i) || w.startsWith("ow", i) || w.startsWith("oe", i)
+                            || w.startsWith("au", i) || w.startsWith("aw", i)
+                            || w.startsWith("oi", i) || w.startsWith("oy", i)) {
+                        appendVowel(cOut, vOut, 'o');
+                        i += 2;
+                        continue;
+                    }
+                    if (w.startsWith("ou", i)) {
+                        appendVowel(cOut, vOut, alt1 ? 'U' : 'o');
+                        i += 2;
+                        continue;
+                    }
+                    if ((w.startsWith("er", i) || w.startsWith("ir", i) || w.startsWith("ur", i))
+                            && (rem == 2 || !isVowelChar(w.charAt(i + 2)))) {
+                        appendVowel(cOut, vOut, 'e');
+                        appendCons(cOut, vOut, "R");
+                        i += 2;
+                        continue;
+                    }
+                }
+
+                // Single vowels (with magic silent-e handling: nite->nIt, wate->wAt, fone->fon)
+                if (isVowelChar(ch)) {
+                    if (ch == 'e' && i == n - 1 && n >= 3 && !isVowelChar(w.charAt(i - 1))) {
+                        i++;
+                        continue;
+                    }
+                    if (ch == 'y') {
+                        if (i == 0 && n > 1 && isVowelChar(w.charAt(1))) {
+                            appendCons(cOut, vOut, "Y");
+                        } else {
+                            appendVowel(cOut, vOut, 'I');
+                        }
+                    } else if (i + 2 == n - 1 && w.charAt(n - 1) == 'e' && !isVowelChar(w.charAt(i + 1))) {
+                        // Magic-e long vowel (e.g., "nite" -> I, "wate" -> A, "fone" -> o, "skule" -> U)
+                        if (ch == 'a') {
+                            appendVowel(cOut, vOut, 'A');
+                        } else if (ch == 'i') {
+                            appendVowel(cOut, vOut, 'I');
+                        } else if (ch == 'u') {
+                            appendVowel(cOut, vOut, 'U');
+                        } else if (ch == 'e') {
+                            appendVowel(cOut, vOut, 'E');
+                        } else {
+                            appendVowel(cOut, vOut, 'o');
+                        }
+                    } else if (ch == 'u' && i == n - 1) {
+                        appendVowel(cOut, vOut, 'U');
+                    } else {
+                        appendVowel(cOut, vOut, ch);
+                    }
+                    i++;
+                    continue;
+                }
+
+                if (ch == 'c') {
+                    appendCons(cOut, vOut, (i + 1 < n && "eiy".indexOf(w.charAt(i + 1)) >= 0) ? "S" : "K");
+                } else if (ch == 'g') {
+                    if (i + 1 < n && "eiy".indexOf(w.charAt(i + 1)) >= 0) {
+                        appendCons(cOut, vOut, alt2 ? "G" : "J");
+                    } else {
+                        appendCons(cOut, vOut, "G");
+                    }
+                } else if (ch == 'h') {
+                    if (i + 1 < n && isVowelChar(w.charAt(i + 1)) && (i == 0 || !isVowelChar(w.charAt(i - 1)))) {
+                        appendCons(cOut, vOut, "H");
+                    }
+                } else if (ch == 'q') {
+                    appendCons(cOut, vOut, "K");
+                } else if (ch == 'w') {
+                    if (i + 1 < n && isVowelChar(w.charAt(i + 1))) {
+                        appendCons(cOut, vOut, "W");
+                    }
+                } else if (ch == 'x') {
+                    appendCons(cOut, vOut, "KS");
+                } else if (ch == 'z') {
+                    appendCons(cOut, vOut, "S");
+                } else if (ch >= 'a' && ch <= 'z') {
+                    appendCons(cOut, vOut, String.valueOf(Character.toUpperCase(ch)));
+                }
+                i++;
+            }
+
+            final String ck = cOut.toString();
+            final String vk = vOut.toString();
+            if (!consKeys.contains(ck)) {
+                consKeys.add(ck);
+            }
+            if (!vowelKeys.contains(vk)) {
+                vowelKeys.add(vk);
+            }
+        }
+        return new PhoneticProfile(consKeys, vowelKeys);
+    }
+
+    private static int minPhoneticDistance(final List<String> aKeys, final List<String> bKeys) {
+        int best = Integer.MAX_VALUE;
+        for (int i = 0; i < aKeys.size(); i++) {
+            final String a = aKeys.get(i);
+            for (int j = 0; j < bKeys.size(); j++) {
+                final int d = levenshteinDistance(a, bKeys.get(j));
+                if (d < best) {
+                    best = d;
+                    if (best == 0) {
+                        return 0;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean isSingleAdjacentTransposition(final String a, final String b) {
+        if (a.length() != b.length() || a.length() < 2) {
+            return false;
+        }
+        int firstDiff = -1;
+        for (int i = 0; i < a.length(); i++) {
+            if (a.charAt(i) != b.charAt(i)) {
+                if (firstDiff < 0) {
+                    firstDiff = i;
+                } else if (i == firstDiff + 1
+                        && a.charAt(firstDiff) == b.charAt(i)
+                        && a.charAt(i) == b.charAt(firstDiff)) {
+                    for (int k = i + 1; k < a.length(); k++) {
+                        if (a.charAt(k) != b.charAt(k)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                } else {
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String matchWordCase(final String referenceWord, final String targetWord) {
+        if (TextUtils.isEmpty(referenceWord) || TextUtils.isEmpty(targetWord)) {
+            return targetWord;
+        }
+        if (isAllUpperCaseWord(referenceWord)) {
+            return targetWord.toUpperCase(Locale.ROOT);
+        }
+        if (Character.isUpperCase(referenceWord.charAt(0))) {
+            return Character.toUpperCase(targetWord.charAt(0)) + targetWord.substring(1);
+        }
+        return targetWord;
+    }
+
     private static int levenshteinDistance(final String a, final String b) {
         final int n = a.length();
         final int m = b.length();
@@ -3412,23 +3843,61 @@ public final class InputLogic {
         return true;
     }
 
-    private static int scoreSpellingCandidate(final String typedWord, final String candidate, final int rankIndex) {
+    private static int scoreSpellingCandidate(final String typedWord, final PhoneticProfile typedProfile,
+            final String candidate, final int rankIndex) {
         final String typedLower = typedWord.toLowerCase(Locale.ROOT);
         final String candLower = candidate.toLowerCase(Locale.ROOT);
-        final int dist = levenshteinDistance(typedLower, candLower);
-        int score = Math.max(0, 40 - rankIndex * 7);
-        Integer commonBonus = COMMON_ENGLISH_WEIGHTS.get(candLower);
+        final PhoneticProfile candProfile = buildPhoneticProfile(candLower);
+
+        final int consDist = minPhoneticDistance(typedProfile.consKeys, candProfile.consKeys);
+        final int vowelDist = minPhoneticDistance(typedProfile.vowelKeys, candProfile.vowelKeys);
+        final int editDist = levenshteinDistance(typedLower, candLower);
+
+        int score = 0;
+        // Consonant skeleton similarity is the primary phonetic signal
+        if (consDist == 0) {
+            score += 80;
+        } else if (consDist == 1) {
+            score += 28;
+        } else {
+            score -= consDist * 26;
+        }
+
+        // Vowel-aware phonetic similarity breaks ties (e.g., phone vs fine, night vs note, school vs skull)
+        if (vowelDist == 0) {
+            score += 70;
+        } else if (vowelDist == 1) {
+            score += 18;
+        } else {
+            score -= vowelDist * 16;
+        }
+
+        // Dictionary suggestion rank (rankIndex == -1 means pulled from the phonetic index)
+        if (rankIndex >= SuggestedWords.INDEX_OF_AUTO_CORRECTION) {
+            score += Math.max(0, 34 - rankIndex * 5);
+        } else {
+            score -= 8;
+        }
+
+        final Integer commonBonus = COMMON_ENGLISH_WEIGHTS.get(candLower);
         if (commonBonus != null) {
             score += commonBonus;
         }
-        score -= dist * 14;
-        if (isPlainLetters(typedWord) && !isPlainLetters(candidate)) {
-            score -= 25;
+
+        // Lighter character-edit weight so phonetic respellings (fone->phone, enuff->enough) can win
+        score -= editDist * 6;
+
+        // Preserve obvious single adjacent-letter typing slips (e.g., teh->the, wrold->world)
+        if (rankIndex >= SuggestedWords.INDEX_OF_AUTO_CORRECTION
+                && rankIndex <= 2
+                && isSingleAdjacentTransposition(typedLower, candLower)) {
+            score += (rankIndex == SuggestedWords.INDEX_OF_AUTO_CORRECTION) ? 120 : 80;
         }
+
         if (!isAllUpperCaseWord(typedWord) && isAllUpperCaseWord(candidate)) {
             score -= 20;
         }
-        if (Math.abs(typedWord.length() - candidate.length()) > 2) {
+        if (Math.abs(typedWord.length() - candidate.length()) > 3) {
             score -= 15;
         }
         return score;
@@ -3443,39 +3912,77 @@ public final class InputLogic {
         if (!isSinglePlainWord(typedWord) || suggestedWords == null || suggestedWords.isEmpty()) {
             return null;
         }
-        if (suggestedWords.size() <= SuggestedWords.INDEX_OF_AUTO_CORRECTION) {
-            return null;
-        }
         final String typedLower = typedWord.toLowerCase(Locale.ROOT);
         // Never start a challenge if the typed word itself is already valid
         if (suggestedWords.getTypedWordValid() || COMMON_ENGLISH_WEIGHTS.containsKey(typedLower)) {
             return null;
         }
 
-        String bestCandidate = null;
-        int bestScore = Integer.MIN_VALUE;
-        final int maxCheck = Math.min(suggestedWords.size(), 6);
+        final PhoneticProfile typedProfile = buildPhoneticProfile(typedLower);
+        final Map<String, String> candidateWords = new HashMap<>();
+        final Map<String, Integer> candidateRanks = new HashMap<>();
+
+        // 1. Gather up to 10 single-word candidates from mSuggest
+        final int maxCheck = Math.min(suggestedWords.size(), 10);
         for (int i = SuggestedWords.INDEX_OF_AUTO_CORRECTION; i < maxCheck; i++) {
             final String candidate = suggestedWords.getWord(i);
             if (!isSinglePlainWord(candidate) || typedWord.equalsIgnoreCase(candidate)) {
                 continue;
             }
-            final int dist = levenshteinDistance(typedLower, candidate.toLowerCase(Locale.ROOT));
-            if (dist > Math.max(3, typedWord.length() / 2 + 1)) {
+            final String candLower = candidate.toLowerCase(Locale.ROOT);
+            if (!candidateWords.containsKey(candLower)) {
+                candidateWords.put(candLower, candidate);
+                candidateRanks.put(candLower, i);
+            }
+        }
+
+        // 2. Augment with exact consonant-phonetic matches from COMMON_ENGLISH_WEIGHTS
+        final Map<String, List<String>> phoneticIndex = getPhoneticCommonIndex();
+        final int maxVowelDistForIndex = Math.max(1, typedWord.length() / 3);
+        for (final String consKey : typedProfile.consKeys) {
+            final List<String> matches = phoneticIndex.get(consKey);
+            if (matches == null) {
                 continue;
             }
-            final int score = scoreSpellingCandidate(typedWord, candidate, i);
+            for (int j = 0; j < matches.size(); j++) {
+                final String commonWord = matches.get(j);
+                if (commonWord.equals(typedLower) || candidateWords.containsKey(commonWord)) {
+                    continue;
+                }
+                final PhoneticProfile commonProfile = buildPhoneticProfile(commonWord);
+                if (minPhoneticDistance(typedProfile.vowelKeys, commonProfile.vowelKeys) <= maxVowelDistForIndex) {
+                    candidateWords.put(commonWord, matchWordCase(typedWord, commonWord));
+                    candidateRanks.put(commonWord, -1);
+                }
+            }
+        }
+
+        String bestCandidate = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (final Map.Entry<String, String> entry : candidateWords.entrySet()) {
+            final String candLower = entry.getKey();
+            final String candidate = entry.getValue();
+            final int rank = candidateRanks.get(candLower);
+            final int editDist = levenshteinDistance(typedLower, candLower);
+            if (rank >= SuggestedWords.INDEX_OF_AUTO_CORRECTION
+                    && editDist > Math.max(4, typedWord.length() / 2 + 2)) {
+                continue;
+            }
+            final int score = scoreSpellingCandidate(typedWord, typedProfile, candidate, rank);
             if (score > bestScore) {
                 bestScore = score;
                 bestCandidate = candidate;
             }
         }
+
         if (bestCandidate != null) {
             return bestCandidate;
         }
-        final String fallback = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
-        if (isSinglePlainWord(fallback) && !typedWord.equalsIgnoreCase(fallback)) {
-            return fallback;
+        if (suggestedWords.size() > SuggestedWords.INDEX_OF_AUTO_CORRECTION) {
+            final String fallback = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
+            if (isSinglePlainWord(fallback) && !typedWord.equalsIgnoreCase(fallback)) {
+                return fallback;
+            }
         }
         return null;
     }
@@ -3634,21 +4141,33 @@ public final class InputLogic {
         final String lower = correctWord.toLowerCase(Locale.ROOT);
         final int len = correctWord.length();
 
-        // 1. Common spelling-pattern swaps (intentionally avoids valid US/UK variants like ise/ize)
-        final String[][] patterns = {
-            {"ie", "ei"}, {"ei", "ie"},
+        // 1. High-priority sound-preserving spelling substitutions
+        final String[][] phoneticPatterns = {
+            {"ph", "f"}, {"f", "ph"},
+            {"ight", "ite"}, {"ight", "yte"}, {"igh", "ye"},
+            {"ough", "uf"}, {"ough", "uff"}, {"ough", "ow"}, {"ough", "oe"},
+            {"augh", "af"}, {"augh", "aw"},
+            {"tion", "shun"}, {"tion", "sion"}, {"sion", "tion"}, {"sion", "shun"},
+            {"ture", "cher"}, {"ture", "chur"},
+            {"ie", "ei"}, {"ei", "ie"}, {"ee", "ea"}, {"ea", "ee"}, {"ie", "ee"},
+            {"oo", "ew"}, {"oo", "u"}, {"ai", "ay"}, {"ay", "ai"},
+            {"oa", "ow"}, {"ow", "oa"}, {"au", "aw"}, {"aw", "au"}, {"oi", "oy"},
             {"ance", "ence"}, {"ence", "ance"},
             {"ant", "ent"}, {"ent", "ant"},
             {"able", "ible"}, {"ible", "able"},
-            {"tion", "sion"}, {"sion", "tion"},
-            {"ary", "ery"}, {"ery", "ary"}
+            {"ary", "ery"}, {"ery", "ary"},
+            {"dge", "ge"}, {"dge", "je"},
+            {"ck", "k"}, {"ck", "c"}, {"qu", "kw"}, {"x", "ks"},
+            {"ch", "k"}, {"ch", "sh"}, {"sh", "ch"},
+            {"er", "ir"}, {"ir", "er"}, {"ur", "er"}, {"er", "ur"}
         };
-        for (final String[] pair : patterns) {
+        for (final String[] pair : phoneticPatterns) {
             final int idx = lower.indexOf(pair[0]);
             if (idx >= 0) {
                 final StringBuilder rep = new StringBuilder();
                 for (int k = 0; k < pair[1].length(); k++) {
-                    rep.append(matchCase(correctWord.charAt(idx + k), pair[1].charAt(k)));
+                    final char srcChar = correctWord.charAt(Math.min(idx + k, len - 1));
+                    rep.append(matchCase(srcChar, pair[1].charAt(k)));
                 }
                 final String mutated = correctWord.substring(0, idx)
                         + rep
@@ -3657,8 +4176,67 @@ public final class InputLogic {
             }
         }
 
-        // 2. Vowel swaps (e.g., "separate" -> "separete" when "seperate" is already typedWord)
-        final int vowelStart = len > 3 ? 1 : 0;
+        // 2. Leading silent-letter drops/swaps (kn->n, wr->r, gn->n, ps->s, wh->w, rh->r)
+        if (len > 3) {
+            if (lower.startsWith("kn") || lower.startsWith("gn") || lower.startsWith("pn")) {
+                addDistractorCandidate(candidates, seenLower,
+                        matchCase(correctWord.charAt(0), correctWord.charAt(1)) + correctWord.substring(2),
+                        correctWord, typedWord);
+            } else if (lower.startsWith("wr") || lower.startsWith("rh") || lower.startsWith("ps") || lower.startsWith("wh")) {
+                final String trimmed = lower.startsWith("wh")
+                        ? correctWord.charAt(0) + correctWord.substring(2)
+                        : matchCase(correctWord.charAt(0), correctWord.charAt(1)) + correctWord.substring(2);
+                addDistractorCandidate(candidates, seenLower, trimmed, correctWord, typedWord);
+            }
+        }
+
+        // 3. Single-letter phonetic consonant equivalents (soft c<->s, hard c<->k, s<->z)
+        for (int i = 0; i < len; i++) {
+            final char c = lower.charAt(i);
+            final boolean beforeFrontVowel = (i + 1 < len) && "eiy".indexOf(lower.charAt(i + 1)) >= 0;
+            if (c == 'c') {
+                final char rep = beforeFrontVowel ? 's' : 'k';
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i) + matchCase(correctWord.charAt(i), rep) + correctWord.substring(i + 1),
+                        correctWord, typedWord);
+            } else if (c == 'k' && !beforeFrontVowel) {
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i) + matchCase(correctWord.charAt(i), 'c') + correctWord.substring(i + 1),
+                        correctWord, typedWord);
+            } else if (c == 's' && beforeFrontVowel) {
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i) + matchCase(correctWord.charAt(i), 'c') + correctWord.substring(i + 1),
+                        correctWord, typedWord);
+            } else if (c == 's' && i > 0 && isVowelChar(lower.charAt(i - 1))) {
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i) + matchCase(correctWord.charAt(i), 'z') + correctWord.substring(i + 1),
+                        correctWord, typedWord);
+            } else if (c == 'z') {
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i) + matchCase(correctWord.charAt(i), 's') + correctWord.substring(i + 1),
+                        correctWord, typedWord);
+            }
+        }
+
+        // 4. Double/single consonant toggles (sound stays identical in English)
+        for (int i = 0; i < len - 1; i++) {
+            if (lower.charAt(i) == lower.charAt(i + 1) && !isVowelChar(lower.charAt(i))) {
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i) + correctWord.substring(i + 1),
+                        correctWord, typedWord);
+            }
+        }
+        final int dupStart = len > 2 ? 1 : 0;
+        for (int i = dupStart; i < len - 1; i++) {
+            if (!isVowelChar(lower.charAt(i))) {
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i + 1) + correctWord.charAt(i) + correctWord.substring(i + 1),
+                        correctWord, typedWord);
+            }
+        }
+
+        // 5. Unstressed (non-initial) vowel swaps as fallback (e.g., separate -> separete)
+        final int vowelStart = len > 4 ? 2 : 1;
         for (int i = vowelStart; i < len; i++) {
             final char c = lower.charAt(i);
             final char[] replacements;
@@ -3667,7 +4245,7 @@ public final class InputLogic {
             } else if (c == 'e') {
                 replacements = new char[]{'a', 'i'};
             } else if (c == 'i') {
-                replacements = new char[]{'e', 'a'};
+                replacements = new char[]{'e', 'y'};
             } else if (c == 'o') {
                 replacements = new char[]{'u', 'a'};
             } else if (c == 'u') {
@@ -3676,50 +4254,28 @@ public final class InputLogic {
                 continue;
             }
             for (final char rep : replacements) {
-                final String mutated = correctWord.substring(0, i)
-                        + matchCase(correctWord.charAt(i), rep)
-                        + correctWord.substring(i + 1);
-                addDistractorCandidate(candidates, seenLower, mutated, correctWord, typedWord);
+                addDistractorCandidate(candidates, seenLower,
+                        correctWord.substring(0, i) + matchCase(correctWord.charAt(i), rep) + correctWord.substring(i + 1),
+                        correctWord, typedWord);
             }
         }
 
-        // 3. Simplify double letters (e.g., "necessary" -> "necesary")
-        for (int i = 0; i < len - 1; i++) {
-            if (lower.charAt(i) == lower.charAt(i + 1)) {
-                final String single = correctWord.substring(0, i) + correctWord.substring(i + 1);
-                addDistractorCandidate(candidates, seenLower, single, correctWord, typedWord);
-            }
+        // Rank all distractor candidates so the closest-sounding ones are checked first
+        final PhoneticProfile typedProfile = buildPhoneticProfile(typedWord);
+        final PhoneticProfile targetProfile = buildPhoneticProfile(correctWord);
+        final Map<String, Integer> phoneticRankScore = new HashMap<>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            final String cand = candidates.get(i);
+            final PhoneticProfile candProfile = buildPhoneticProfile(cand);
+            final int consTyped = minPhoneticDistance(typedProfile.consKeys, candProfile.consKeys);
+            final int vowTyped = minPhoneticDistance(typedProfile.vowelKeys, candProfile.vowelKeys);
+            final int consTarget = minPhoneticDistance(targetProfile.consKeys, candProfile.consKeys);
+            final int vowTarget = minPhoneticDistance(targetProfile.vowelKeys, candProfile.vowelKeys);
+            // Lower score = sounds closer to both the typed word and the target word
+            final int penalty = (consTyped + consTarget) * 10 + (vowTyped + vowTarget) * 4;
+            phoneticRankScore.put(cand, penalty);
         }
-
-        // 4. Double an internal consonant (e.g., "separate" -> "sepparate")
-        final int dupStart = len > 2 ? 1 : 0;
-        for (int i = dupStart; i < len - 1; i++) {
-            if ("aeiou".indexOf(lower.charAt(i)) < 0) {
-                final String doubled = correctWord.substring(0, i + 1)
-                        + correctWord.charAt(i)
-                        + correctWord.substring(i + 1);
-                addDistractorCandidate(candidates, seenLower, doubled, correctWord, typedWord);
-            }
-        }
-
-        // 5. Transpose adjacent middle letters
-        for (int i = 1; i < len - 2; i++) {
-            if (lower.charAt(i) != lower.charAt(i + 1)) {
-                final String transposed = correctWord.substring(0, i)
-                        + correctWord.charAt(i + 1)
-                        + correctWord.charAt(i)
-                        + correctWord.substring(i + 2);
-                addDistractorCandidate(candidates, seenLower, transposed, correctWord, typedWord);
-            }
-        }
-
-        // 6. Drop a middle character (only accepted if not a real word)
-        if (len > 3) {
-            final int mid = len / 2;
-            final String dropped = correctWord.substring(0, mid) + correctWord.substring(mid + 1);
-            addDistractorCandidate(candidates, seenLower, dropped, correctWord, typedWord);
-        }
-
+        Collections.sort(candidates, (a, b) -> Integer.compare(phoneticRankScore.get(a), phoneticRankScore.get(b)));
         return candidates;
     }
 
