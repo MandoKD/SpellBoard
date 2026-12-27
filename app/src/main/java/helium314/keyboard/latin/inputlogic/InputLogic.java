@@ -1199,13 +1199,13 @@ public final class InputLogic {
                     handler.cancelUpdateSuggestionStrip();
                     performUpdateSuggestionStripSync(settingsValues, InputStyle.TYPING);
                 }
-                SuggestedWordInfo autoCorrection = mWordComposer.getAutoCorrectionOrNull();
                 String typedWord = mWordComposer.getTypedWord();
-                if (autoCorrection != null && !typedWord.equals(autoCorrection.getWord())) {
+                String correction = findSpellingCorrection(typedWord, mSuggestedWords);
+                if (correction != null) {
                     final String separator = StringUtils.newSingleCodePointString(codePoint);
                     commitTyped(settingsValues, separator);
                     mConnection.commitCodePoint(codePoint);
-                    startSpellingChallenge(typedWord, autoCorrection.getWord(), separator);
+                    startSpellingChallenge(typedWord, correction, separator);
                     inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
                     return;
                 }
@@ -2927,15 +2927,30 @@ public final class InputLogic {
             }
         });
         SuggestedWords suggestedWords = holder.get(null, Constants.GET_SUGGESTED_WORDS_TIMEOUT);
-        if (suggestedWords != null && !suggestedWords.isEmpty() && suggestedWords.getWillAutoCorrect()) {
-            String correction = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
-            if (!editedWord.equals(correction)) {
-                mSuggestedWords = suggestedWords;
-                startSpellingChallengeAtRange(editedWord, correction, wordStart, wordEnd);
-                return true;
-            }
+        String correction = findSpellingCorrection(editedWord, suggestedWords);
+        if (correction != null) {
+            mSuggestedWords = suggestedWords;
+            startSpellingChallengeAtRange(editedWord, correction, wordStart, wordEnd);
+            return true;
         }
         return false;
+    }
+
+    @Nullable
+    private String findSpellingCorrection(final String typedWord, final SuggestedWords suggestedWords) {
+        if (TextUtils.isEmpty(typedWord) || suggestedWords == null || suggestedWords.isEmpty()) {
+            return null;
+        }
+        if (suggestedWords.size() <= SuggestedWords.INDEX_OF_AUTO_CORRECTION) {
+            return null;
+        }
+        if (suggestedWords.getWillAutoCorrect() || !suggestedWords.getTypedWordValid()) {
+            String correction = suggestedWords.getWord(SuggestedWords.INDEX_OF_AUTO_CORRECTION);
+            if (!TextUtils.isEmpty(correction) && !typedWord.equalsIgnoreCase(correction)) {
+                return correction;
+            }
+        }
+        return null;
     }
 
     private void startSpellingChallengeAtRange(String typedWord, String correctWord, int wordStart, int wordEnd) {
