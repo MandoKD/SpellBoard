@@ -1190,15 +1190,8 @@ public final class InputLogic {
                     mConnection.getExpectedSelectionEnd(), true /* clearSuggestionStrip */);
         }
         // isComposingWord() may have changed since we stored wasComposing
-        if (!mWordComposer.isComposingWord() && isSpellingChallengeTrigger(codePoint)) {
-            KeyboardSwitcher.getInstance().showToast(
-                    "SC: not composing | ac=" + settingsValues.mAutoCorrectEnabled
-                            + " | lookup=" + settingsValues.needsToLookupSuggestions(),
-                    true);
-        }
         if (mWordComposer.isComposingWord()) {
-            if (!settingsValues.mAutoCorrectEnabled
-                    && isSpellingChallengeTrigger(codePoint)
+            if (isSpellingChallengeTrigger(codePoint)
                     && !isInlineEmojiSearchAction()
                     && !shouldAvoidSendingCode) {
                 if (handler.hasPendingUpdateSuggestions() || mSuggestedWords == null || mSuggestedWords.isEmpty()) {
@@ -1207,6 +1200,13 @@ public final class InputLogic {
                 }
                 String typedWord = mWordComposer.getTypedWord();
                 String correction = findSpellingCorrection(typedWord, mSuggestedWords);
+                if (correction == null && (mSuggestedWords == null || mSuggestedWords.isEmpty())) {
+                    SuggestedWords directWords = getSuggestedWordsDirectlyForSpelling(typedWord, settingsValues);
+                    if (directWords != null && !directWords.isEmpty()) {
+                        mSuggestedWords = directWords;
+                        correction = findSpellingCorrection(typedWord, directWords);
+                    }
+                }
                 if (correction != null) {
                     final String separator = StringUtils.newSingleCodePointString(codePoint);
                     commitTyped(settingsValues, separator);
@@ -1214,17 +1214,7 @@ public final class InputLogic {
                     startSpellingChallenge(typedWord, correction, separator);
                     inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
                     return;
-                } else {
-                    int sz = mSuggestedWords == null ? -1 : mSuggestedWords.size();
-                    boolean valid = mSuggestedWords != null && mSuggestedWords.getTypedWordValid();
-                    boolean will = mSuggestedWords != null && mSuggestedWords.getWillAutoCorrect();
-                    KeyboardSwitcher.getInstance().showToast(
-                            "SC: no corr | word=" + typedWord + " | sz=" + sz
-                                    + " | valid=" + valid + " | will=" + will,
-                            true);
                 }
-            } else if (settingsValues.mAutoCorrectEnabled && isSpellingChallengeTrigger(codePoint)) {
-                KeyboardSwitcher.getInstance().showToast("SC: skipped (Auto-correct is ON)", true);
             }
             if (settingsValues.mAutoCorrectEnabled && ! isInlineEmojiSearchAction()) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR
@@ -2914,9 +2904,6 @@ public final class InputLogic {
 
     private boolean checkEditedWordAndMaybeRelock(String editedWord, int wordStart, int wordEnd,
             SettingsValues settingsValues) {
-        if (settingsValues.mAutoCorrectEnabled) {
-            return false;
-        }
         AsyncResultHolder<SuggestedWords> holder = new AsyncResultHolder<>("SpellingCheck");
         mInputLogicHandler.getSuggestedWords(() -> {
             Keyboard keyboard = KeyboardSwitcher.getInstance().getKeyboard();
@@ -2950,6 +2937,28 @@ public final class InputLogic {
             return true;
         }
         return false;
+    }
+
+    @Nullable
+    private SuggestedWords getSuggestedWordsDirectlyForSpelling(final String typedWord, final SettingsValues settingsValues) {
+        Keyboard keyboard = KeyboardSwitcher.getInstance().getKeyboard();
+        if (keyboard == null || TextUtils.isEmpty(typedWord)) {
+            return null;
+        }
+        try {
+            return mSuggest.getSuggestedWords(
+                    mWordComposer.copy(),
+                    null,
+                    getNgramContextFromNthPreviousWordForSuggestion(
+                            settingsValues.mSpacingAndPunctuations, 2),
+                    keyboard,
+                    settingsValues.mSettingsValuesForSuggestion,
+                    true /* autoCorrectEnabled */,
+                    InputStyle.TYPING,
+                    SuggestedWords.NOT_A_SEQUENCE_NUMBER);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Nullable
