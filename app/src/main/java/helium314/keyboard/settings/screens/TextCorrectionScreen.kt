@@ -76,7 +76,7 @@ fun TextCorrectionScreen(
         if (gestureEnabled) Settings.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING else null,
         if (gestureEnabled) Settings.PREF_AUTOSPACE_AFTER_GESTURE_TYPING else null,
         Settings.PREF_SHIFT_REMOVES_AUTOSPACE,
-        R.string.settings_category_suggestions,
+        R.string.settings_category_spell_challenge,
         if (suggestionsVisible) Settings.PREF_SHOW_SUGGESTIONS else null,
         if (suggestionsEnabled) Settings.PREF_ALWAYS_SHOW_SUGGESTIONS else null,
         if (suggestionsEnabled && prefs.getBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS))
@@ -183,22 +183,22 @@ fun createCorrectionSettings(context: Context) = listOf(
         SwitchPreference(it, Defaults.PREF_SHIFT_REMOVES_AUTOSPACE)
     },
     Setting(context, Settings.PREF_SHOW_SUGGESTIONS,
-        R.string.prefs_show_suggestions, R.string.prefs_show_suggestions_summary
+        R.string.prefs_spell_challenge_show, R.string.prefs_spell_challenge_show_summary
     ) {
         SwitchPreference(it, Defaults.PREF_SHOW_SUGGESTIONS)
     },
     Setting(context, Settings.PREF_ALWAYS_SHOW_SUGGESTIONS,
-        R.string.prefs_always_show_suggestions, R.string.prefs_always_show_suggestions_summary
+        R.string.prefs_spell_challenge_always_show, R.string.prefs_spell_challenge_always_show_summary
     ) {
         SwitchPreference(it, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS)
     },
     Setting(context, Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT,
-        R.string.prefs_always_show_suggestions_except_web_text, R.string.prefs_always_show_suggestions_except_web_text_summary
+        R.string.prefs_spell_challenge_except_web_text, R.string.prefs_spell_challenge_except_web_text_summary
     ) {
         SwitchPreference(it, Defaults.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT)
     },
     Setting(context, Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
-        R.string.use_personalized_dicts, R.string.use_personalized_dicts_summary
+        R.string.prefs_spell_challenge_personalized, R.string.prefs_spell_challenge_personalized_summary
     ) { setting ->
         var showConfirmDialog by rememberSaveable { mutableStateOf(false) }
         SwitchPreference(setting, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS,
@@ -220,7 +220,7 @@ fun createCorrectionSettings(context: Context) = listOf(
 
     },
     Setting(context, Settings.PREF_BIGRAM_PREDICTIONS,
-        R.string.bigram_prediction, R.string.bigram_prediction_summary
+        R.string.prefs_spell_challenge_context, R.string.prefs_spell_challenge_context_summary
     ) {
         SwitchPreference(it, Defaults.PREF_BIGRAM_PREDICTIONS) { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
     },
@@ -234,7 +234,7 @@ fun createCorrectionSettings(context: Context) = listOf(
         TextInputPreference(setting, defaultSpecs ?: "")
     },
     Setting(context, Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER,
-        R.string.center_suggestion_text_to_enter, R.string.center_suggestion_text_to_enter_summary
+        R.string.prefs_spell_challenge_center_to_enter, R.string.prefs_spell_challenge_center_to_enter_summary
     ) {
         SwitchPreference(it, Defaults.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER)
     },
@@ -244,7 +244,7 @@ fun createCorrectionSettings(context: Context) = listOf(
         SwitchPreference(it, Defaults.PREF_SUGGEST_CLIPBOARD_CONTENT)
     },
     Setting(context, Settings.PREF_USE_CONTACTS,
-        R.string.use_contacts_dict, R.string.use_contacts_dict_summary
+        R.string.prefs_spell_challenge_contacts, R.string.prefs_spell_challenge_contacts_summary
     ) { setting ->
         val activity = LocalContext.current.getActivity() ?: return@Setting
         var granted by remember { mutableStateOf(PermissionsUtil.checkAllPermissionsGranted(activity, Manifest.permission.READ_CONTACTS)) }
@@ -263,7 +263,7 @@ fun createCorrectionSettings(context: Context) = listOf(
         )
     },
     Setting(context, Settings.PREF_USE_APPS,
-        R.string.use_apps_dict, R.string.use_apps_dict_summary
+        R.string.prefs_spell_challenge_apps, R.string.prefs_spell_challenge_apps_summary
     ) { setting ->
         SwitchPreference(setting, Defaults.PREF_USE_APPS)
     },
@@ -277,12 +277,12 @@ fun createCorrectionSettings(context: Context) = listOf(
         SwitchPreferenceWithEmojiDictWarning(it, Defaults.PREF_INLINE_EMOJI_SEARCH)
     },
     Setting(context, Settings.PREF_ADD_TO_PERSONAL_DICTIONARY,
-        R.string.add_to_personal_dictionary, R.string.add_to_personal_dictionary_summary
+        R.string.prefs_spell_challenge_personal_dict, R.string.prefs_spell_challenge_personal_dict_summary
     ) {
         SwitchPreference(it, Defaults.PREF_ADD_TO_PERSONAL_DICTIONARY)
     },
     Setting(context, Settings.PREF_SPELLCHECK_SUGGEST,
-        R.string.spell_check_suggestions, R.string.spell_check_suggestions_summary
+        R.string.prefs_spell_challenge_spellcheck, R.string.prefs_spell_challenge_spellcheck_summary
     ) {
         SwitchPreference(it, Defaults.PREF_SPELLCHECK_SUGGEST)
     },
