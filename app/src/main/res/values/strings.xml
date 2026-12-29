@@ -996,6 +996,28 @@ New dictionary:
     <string name="spell_check_suggestions_summary">Show suggestions when selecting a word with red underline. Requires setting app as default spell checker.</string>
 
 
+    <!-- Spell challenge settings -->
+    <string name="settings_category_spell_challenge">Spell challenge</string>
+    <string name="prefs_spell_challenge_show">Enable spell challenge bar</string>
+    <string name="prefs_spell_challenge_show_summary">Show the spell challenge bar when a misspelled word is detected</string>
+    <string name="prefs_spell_challenge_always_show">Always enable spell challenge</string>
+    <string name="prefs_spell_challenge_always_show_summary">Ignore other apps’ request to disable spelling checks and the challenge bar (may cause issues)</string>
+    <string name="prefs_spell_challenge_except_web_text">Don’t force spell challenge in web fields</string>
+    <string name="prefs_spell_challenge_except_web_text_summary">Web edit fields (mostly in browsers) commonly cause issues when forcing the spell challenge</string>
+    <string name="prefs_spell_challenge_center_to_enter">Auto-pick middle option on space</string>
+    <string name="prefs_spell_challenge_center_to_enter_summary">On pressing space or punctuation, the middle option will be entered</string>
+    <string name="prefs_spell_challenge_personalized">Learn words for spell challenge</string>
+    <string name="prefs_spell_challenge_personalized_summary">Learn from your typing to recognize your vocabulary and improve spell challenges</string>
+    <string name="prefs_spell_challenge_context">Use word context in spell challenge</string>
+    <string name="prefs_spell_challenge_context_summary">Use the previous word to improve spelling detection and challenge choices</string>
+    <string name="prefs_spell_challenge_contacts">Recognize contact names</string>
+    <string name="prefs_spell_challenge_contacts_summary">Treat names from Contacts as valid words in spell challenges</string>
+    <string name="prefs_spell_challenge_apps">Recognize app names</string>
+    <string name="prefs_spell_challenge_apps_summary">Treat installed app names as valid words in spell challenges</string>
+    <string name="prefs_spell_challenge_personal_dict">Save learned words to personal dictionary</string>
+    <string name="prefs_spell_challenge_personal_dict_summary">Store learned words in the device personal dictionary so they don’t trigger spell challenges</string>
+    <string name="prefs_spell_challenge_spellcheck">Red-underline spell check options</string>
+    <string name="prefs_spell_challenge_spellcheck_summary">Show spelling choices when selecting a red-underlined word. Requires setting SpellBoard as the default spell checker.</string>
     <!-- gesture data gathering, new strings for normal use should go above -->
 
     <!-- Title for screen to provide gesture data for library development
