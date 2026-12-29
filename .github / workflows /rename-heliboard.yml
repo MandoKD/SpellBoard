@@ -1,0 +1,80 @@
+name: Rename HeliBoard to SpellBoard
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Replace HeliBoard with SpellBoard
+        run: |
+          python3 - <<'EOF'
+          import glob, re, xml.etree.ElementTree as ET
+
+          xml_files = sorted(
+              glob.glob("app/src/main/res/values/strings.xml")
+              + glob.glob("app/src/main/res/values-*/strings.xml")
+          )
+          kt_files = [
+              "app/src/main/java/helium314/keyboard/settings/screens/ColorsScreen.kt",
+              "app/src/main/java/helium314/keyboard/settings/screens/gesturedata/GestureDataScreen.kt",
+              "app/src/main/java/helium314/keyboard/settings/screens/gesturedata/Share.kt",
+          ]
+
+          changed = 0
+          for path in xml_files:
+              with open(path, "r", encoding="utf-8") as f:
+                  lines = f.readlines()
+              out, in_comment, file_hits = [], False, 0
+              for line in lines:
+                  if "<!--" in line and "-->" not in line:
+                      in_comment = True
+                      out.append(line)
+                      continue
+                  if in_comment:
+                      if "-->" in line:
+                          in_comment = False
+                      out.append(line)
+                      continue
+                  if "<!--" in line or "http://" in line or "https://" in line:
+                      out.append(line)
+                      continue
+                  new_line, n = re.subn(r"Heli[Bb]oard", "SpellBoard", line)
+                  out.append(new_line)
+                  file_hits += n
+              if file_hits:
+                  with open(path, "w", encoding="utf-8", newline="\n") as f:
+                      f.writelines(out)
+                  ET.parse(path)
+                  changed += file_hits
+
+          for path in kt_files:
+              with open(path, "r", encoding="utf-8") as f:
+                  text = f.read()
+              new_text, n = re.subn(r'("HeliBoard)(?= )', '"SpellBoard', text)
+              if n:
+                  with open(path, "w", encoding="utf-8", newline="\n") as f:
+                      f.write(new_text)
+                  changed += n
+
+          print(f"Replaced {changed} occurrences and validated all modified XML files.")
+          EOF
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git add app/
+          git commit -m "Rename HeliBoard to SpellBoard in app UI strings"
+          git push
